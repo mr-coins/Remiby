@@ -463,3 +463,58 @@ main>.intro:is(nav) button#plan{white-space:nowrap;font-size:clamp(11px,3.25vw,1
 .columns .empty{padding:4px 0}
 .columns .empty b{font-size:15px;font-weight:500;color:#616a76}
 @media(max-width:740px){.columns .empty{grid-template-columns:60px 1fr}.columns .empty svg{max-width:56px;height:44px}}
+/* Day and night */
+:root{color-scheme:light;--surface:#fff;--canvas:#eff1f5;--ink:#202431;--accent:#484cd2;--accent-bg:#ededff;--market:#007967;--market-bg:#e0f5ef;--task:#9e5b0a;--line:#e5e7ee;--dim:#646b79;--soft:#f2f4f8;background:var(--canvas);color:var(--ink)}
+.fixedTop{background:var(--surface);margin:0 -16px 15px;padding-inline:16px;border-radius:0 0 22px 22px;box-shadow:0 2px 8px #12204408;border-bottom:1px solid var(--line)}
+body #settings{background:var(--soft);color:var(--ink);border-color:transparent}
+#shareMenu{color:var(--accent)}
+#syncStatus{color:var(--dim)}
+.columns>section{background:var(--surface);border:1px solid var(--line);box-shadow:0 2px 6px #15203804}
+.visibility{background:var(--soft)}
+.visibility button[aria-pressed=true]{background:var(--surface);color:var(--accent);box-shadow:0 1px 4px #11172818}
+.columns #rt [data-list]>svg,main>.intro button#create svg{color:var(--accent)}
+.columns #st [data-list]>svg,main>.intro button#buyNow svg{color:var(--market)}
+.columns #tt [data-list]>svg{color:var(--task)}
+.columns h2 .scopePick svg{color:var(--dim)}
+.columns h2 .scopePick[data-private=true] svg{color:var(--accent)}
+main>.intro button#create{color:var(--accent);background:var(--accent-bg)}
+main>.intro button#buyNow{color:var(--market);background:var(--market-bg)}
+main>.intro button#plan svg{color:#d6cdff}
+main>.intro button#plan{background:#20222b}
+#content .prefGroup label.nightLine{display:flex;justify-content:space-between;gap:10px;min-height:52px;font-size:15px}
+.nightLine svg{color:var(--accent)}
+.nightLine span{flex:1}
+#content :is(.rights,.preferences) input[type=checkbox]:checked{background:var(--accent)}
+#content .preferences .prefGroup label{font-size:15px}
+@media(max-width:740px){.fixedTop{margin-inline:-14px;padding-inline:14px}}
+@media(min-width:346px){.columns h2:has(.scopePick) [data-list]>svg{display:block;width:19px;height:19px}}
+@media(max-height:540px){.fixedTop{position:sticky}.fixedTop .familyBar{margin-top:0}.visibility{margin-top:0}}
+:root[data-night]{color-scheme:dark;--canvas:#08090b;--surface:#16181c;--soft:#24272e;--ink:#f4f5fa;--dim:#b5bac6;--line:#30333b;--blue:#b2b1ff;--action:#c0c6d2;--accent:#aaaaff;--accent-bg:#29294b;--market:#73e5c8;--market-bg:#153a34;--task:#f7c27c}
+[data-night] body,[data-night] main{background:var(--canvas);color:var(--ink)}
+[data-night] dialog,[data-night] .roleChoices button,[data-night] #dictate,[data-night] .draftHead select:first-of-type,[data-night] .draftMeta input{background:var(--surface);color:var(--ink)}
+[data-night] dialog::backdrop{background:#0009}
+[data-night] main>.intro{background:#191b20f5;border-color:var(--line);box-shadow:0 4px 24px #0009}
+[data-night] main>.intro button#plan,[data-night] .primary,[data-night] #analyze,[data-night] .planFoot .primary,[data-night] .profileActions .primary{background:#c3c1ff;color:#14142a;box-shadow:none}
+[data-night] main>.intro button#plan svg{color:#383375}
+[data-night] :is(.composer,.reviewItem .draft,.linkBar,.draft select,.draftMeta label,.foodTabs button,.row button.again,.identityLine #memberName,.columns h2 .scopePick[data-private=true],.sheet button,.alertSymbol){background:var(--soft);border-color:var(--line);color:var(--ink)}
+[data-night] :is(.draft,.planFoot,.prefGroup,.brief,.composer,.roleGroups details,.roleGroups summary,.row,.inviteCard){border-color:var(--line)}
+[data-night] :is(.roleGroups summary,.accessOptions summary,.familyOption,.person,.roleChoices button,.item,.columns h2 button,.heading h2,.preferences summary,.preferences label,.inspect,.linkBar #url){color:var(--ink)}
+[data-night] :is(.plain,.heading #closeModal,.privacy,.draft small,.inspect small,.inspect svg,.columns .empty b,.roleGroups summary span,.row button.assign,.heading .tools button,#aiInfo,.planExtras #offlinePlan,.orderHead #popular,.favoritesLink,.cycleSummary){color:var(--dim)}
+[data-night] .columns .empty svg{filter:grayscale(1) invert(.85);opacity:.75}
+[data-night] .scopeChoice[aria-pressed=true],[data-night] .foodTabs button[aria-pressed=true],[data-night] .sheet button[aria-pressed=true],[data-night] .roleChoices button[aria-pressed=true],[data-night] .picked{color:var(--accent);background:var(--accent-bg);box-shadow:inset 0 0 0 1px #797bc8}
+[data-night] .roleChoices button{box-shadow:inset 0 0 0 1px var(--line)}
+[data-night] .preferences input[type=checkbox]:checked,[data-night] .rights input[type=checkbox]:checked{background:#6864d7!important}
+[data-night] #content input[type=checkbox]:not(:checked){background:#505460}
+[data-night] .brief .pick:before{background:#625bd0}
+[data-night] .brief .pick[aria-pressed=false]:before{background:var(--surface)}
+[data-night] .brief .pick[aria-pressed=false]{color:transparent}
+[data-night] .circle{border-color:#777e8c}
+[data-night] .late,[data-night] .danger,[data-night] #issue:not(:empty){color:#ff948a}
+[data-night] .level0{color:#9b9fab}
+[data-night] .level1{color:#ffbf66}
+[data-night] .level2{color:#ff9769}
+[data-night] .level3{color:#ff748d}
+[data-night] ::placeholder{color:#a2a5ad}
+[data-night] .alertSymbol{color:var(--accent)}
+[data-night] #notice{background:#363946;border:1px solid #535767}
+

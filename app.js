@@ -1103,13 +1103,15 @@ function settings(){
  '<label>'+ru('Звук','Sound')+'<select id="sound"><option value="system">Remiby</option><option value="soft">'+ru('Мягкий','Soft')+'</option><option value="silent">'+ru('Без звука','Silent')+'</option></select></label>'+
  '<label>'+ru('Длительность','Duration')+'<select id="duration"><option value="short">'+ru('3 секунды','3 seconds')+'</option><option value="long">'+ru('30 секунд','30 seconds')+'</option><option value="loop">'+ru('Пока не выключу','Until stopped')+'</option></select></label>'+
  '<button id="test" class="wide">'+ru('Проверить сигнал','Test sound')+'</button></details></div>'+
- '<div class="prefGroup"><label>'+ru('Язык','Language')+'<select id="lang"><option value="ru">Русский</option><option value="en">English</option></select></label>'+
+ '<div class="prefGroup"><label class="nightLine">'+glyph('<path d="M20.8 14A9 9 0 0 1 10 3.2 9 9 0 1 0 20.8 14Z"/>')+'<span>'+ru('Ночной режим','Night mode')+'</span><input id="nightMode" type="checkbox" role="switch"></label><label>'+ru('Язык','Language')+'<select id="lang"><option value="ru">Русский</option><option value="en">English</option></select></label>'+
  '<details><summary>'+ru('Приложение','App')+'</summary><button class="wide" id="install">'+ru('Установить Remiby','Install Remiby')+'</button><small id="help"></small><small>'+ru('Звук Remiby работает в открытом приложении.','Remiby sound plays while the app is open.')+'</small></details></div></div>')
  if(family&&connected&&!invite){
  $('#install').insertAdjacentHTML('afterend',registered?actionButton('logout',ru('Выйти','Sign out')):actionButton('account',ru('Аккаунт','Account')))
  if($('#logout'))$('#logout').onclick=async()=>{await request('logout');localStorage.removeItem('remiby.home');localStorage.removeItem('remiby.shared');location.replace('/?account')}
  if($('#account'))$('#account').onclick=()=>location.href='/account'
  }
+ $('#nightMode').checked=document.documentElement.hasAttribute('data-night')
+ $('#nightMode').onchange=e=>{const night=e.target.checked;displayTheme(night);localStorage.setItem('remiby.theme',night?'night':'day')}
  const soundName=()=>$('#soundName').textContent=$('#sound').selectedOptions[0]?.textContent||'Remiby'
  $('#lang').value=en?'en':'ru';$('#lang').onchange=e=>{db.lang=e.target.value;en=db.lang==='en';commit();settings()}
  $('#duration').value=db.duration||'loop';$('#duration').onchange=e=>{db.duration=e.target.value;commit()};$('#sound').value=db.sound||'system';soundName();$('#sound').onchange=e=>{db.sound=e.target.value;soundName();commit()}
