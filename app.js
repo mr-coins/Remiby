@@ -36,7 +36,24 @@ const norm=s=>s.trim().toLowerCase().replaceAll('ё','е').replace(/\s+/g,' ')
 const foods=[
  ['🥔','Картошка','Potatoes','картоф|картош|potato'],['🥛','Молоко','Milk','молок|milk'],['🍞','Хлеб','Bread','хлеб|батон|bread'],['🥚','Яйца','Eggs','яйц|egg'],['🧀','Сыр','Cheese','сыр|cheese'],['🍗','Куриное филе','Chicken fillet','филе|ножк|окороч|грудк|бедр|fillet|drumstick'],['🐓','Целая курица','Whole chicken','куриц|курин|chicken'],['🍅','Помидоры','Tomatoes','томат|помид|tomato'],['🥒','Огурцы','Cucumbers','огур|cucumber'],['🥕','Морковь','Carrots','морков|carrot'],['🧅','Лук','Onion','лук|onion'],['🍏','Яблоки','Apples','яблок|apple'],['🍌','Бананы','Bananas','банан|banana'],['🧈','Масло','Butter','масл|butter'],['🥩','Мясо','Meat','мяс|говяд|свинин|beef|meat'],['🐟','Рыба','Fish','рыб|лосос|fish'],['☕','Кофе','Coffee','коф|coffee'],['🍵','Чай','Tea','чай|tea'],['💧','Вода','Water','вод[ау]|water'],['🍚','Рис','Rice','рис|rice'],['🧻','Бумага','Paper towels','бумаг|paper'],['🧼','Мыло','Soap','мыло|soap'],['🍝','Макароны','Pasta','макарон|паста|pasta'],['🍗','Куриные ножки','Chicken legs','голен|legs']]
 const food=s=>foods.find(f=>new RegExp(f[3]).test(norm(s)))?.[0]||'🛍️'
+function view(){
+ const mode=location.hash.slice(1)
+ document.body.dataset.view=mode
+ $('#back').hidden=!['tasks','goods'].includes(mode)
+ $('#add').hidden=mode!=='goods'
+ if(mode!=='goods')product.value=''
+ suggest();window.scrollTo(0,0)
+}
+window.onhashchange=view
+$('#back').onclick=()=>location.hash=''
+$('#buyNow').onclick=()=>{location.hash='goods';view();product.focus()}
+$('.columns').addEventListener('click',e=>{
+ const section=e.target.closest('section')
+ if(section&&!location.hash&&(!e.target.closest('button,details,.food')||e.target.closest('[data-list]')))location.hash=section.querySelector('[data-list]').dataset.list
+})
 function suggest(){
+ if(location.hash!=='#goods'){$('#suggest').innerHTML='';return}
+
  const q=norm(product.value),busy=new Set(db.goods.filter(g=>!g.done).map(g=>norm(g.name)))
  const history=db.goods.filter(x=>x.done).sort((a,b)=>b.used-a.used||b.done-a.done)
  const recent=[...history].sort((a,b)=>b.done-a.done)
@@ -60,23 +77,23 @@ $('#suggest').onclick=e=>{const b=e.target.closest('[data-buy]');if(b)buy(b.data
 function render(){
  document.documentElement.lang=en?'en':'ru'
  $('#settings').innerHTML=icon('tune');$('#settings').ariaLabel=ru('Настройки','Settings')
- $('#today').innerHTML=ru('Сегодня','Today')+'<small>'+fmt(Date.now(),{weekday:'long',day:'numeric',month:'long'})+'</small>'
- $('#create').innerHTML=icon('plus')+ru('Создать новое','Create new')
+ $('#today').textContent=fmt(Date.now(),{weekday:'long',day:'numeric',month:'long'})
+ $('#create').innerHTML=icon('bell')+ru('Напомнить','Remind');$('#buyNow').innerHTML=icon('bag')+ru('Купить','Buy');$('#back').textContent=ru('‹  На главную','‹  Back')
  product.placeholder=ru('Добавить покупку','Add an item');product.ariaLabel=product.placeholder
  $('.plus').innerHTML=icon('plus');$('.plus').ariaLabel=ru('Добавить','Add')
  for(const shop of [false,true]){
  const data=shop?db.goods:db.tasks,active=data.filter(r=>!r.done).sort((a,b)=>shop?b.added-a.added:a.at-b.at),done=data.filter(r=>r.done).sort((a,b)=>b.done-a.done)
  const holder=$(shop?'#shopping':'#reminders'),opened=holder.querySelector('details')?.open
- $(shop?'#st':'#rt').innerHTML=icon(shop?'bag':'bell')+(shop?ru('Покупки','Shopping'):ru('Напоминания','Reminders'))+'<span>'+active.length+'</span>'+(shop?'':'<button aria-label="'+ru('Новое напоминание','New reminder')+'" onclick="edit()">'+icon('plus')+'</button>')
+ $(shop?'#st':'#rt').innerHTML='<button data-list="'+(shop?'goods':'tasks')+'">'+icon(shop?'bag':'bell')+(shop?ru('Покупки','Shopping'):ru('Напоминания','Reminders'))+'<span>'+active.length+'</span><i>›</i></button>'
  const row=r=>`<div class="row" data-id="${r.id}"><button data-check aria-label="${r.done?ru('Вернуть','Restore'):ru('Отметить','Complete')} ${escapeHTML(r.name)}">${r.done?'✓':'<i class="circle"></i>'}</button>${shop?'<span class="food">'+food(r.name)+'</span>':''}<button class="item">${escapeHTML(r.name)}${shop?'':'<small class="'+(!r.done&&r.at<Date.now()?'late':'')+'">'+when(r)+'</small>'}</button></div>`
  const empty=shop?ru('Список пуст','Your list is empty'):ru('Всё спокойно','All clear')
  holder.innerHTML=(active.length?active.map(row).join(''):`<div class="empty">${drawing(shop)}<div><b>${empty}</b><small>${shop?ru('Отмечайте покупки прямо в магазине.','Check things off as you shop.'):ru('Здесь появятся ближайшие дела.','Upcoming reminders will appear here.')}</small></div></div>`)+(done.length?'<details '+(opened?'open':'')+'><summary>'+(shop?ru('Куплено','Bought'):ru('Выполнено','Completed'))+' · '+done.length+'</summary>'+done.map(row).join('')+'</details>':'')
  holder.onclick=e=>{
  const r=data.find(x=>x.id===e.target.closest('.row')?.dataset.id);if(!r)return
- if(e.target.closest('[data-check]')||shop&&!r.done&&e.target.closest('.food')){
+ if(e.target.closest('[data-check]')){
  const old=r.done;r.done=old?0:Date.now();commit()
  toast(old?ru('Возвращено','Restored'):shop?ru('Куплено','Bought'):ru('Готово','Done'),()=>{r.done=old;commit()})
- }else if(shop)editGood(r);else edit(r)
+ }else if(e.target.closest('button,.food')){if(shop)editGood(r);else edit(r)}
  }
  }
  suggest()
@@ -89,23 +106,86 @@ function editGood(r){
  $('#remove').onclick=()=>remove(r,'goods')
 }
 const later=m=>Math.ceil((Date.now()+m*60000)/60000)*60000
+function parseTime(raw){
+ let name=raw.trim().replace(/^(?:напомни(?:ть)?(?: мне)?|remind me(?: to)?)\s*[, ]*/i,'').replace(/[.!?]+$/,'')
+ const take=re=>{let v=name.match(re);if(v)name=name.replace(re,' ');return v}
+ const rel=take(/(?:^|\s)(?:через|in)\s+(?:(\d+|один|два|пять|десять|пятнадцать|пол)\s*)?(час(?:а|ов)?|минут(?:у|ы)?|мин|hours?|minutes?)(?=$|[\s,])/i)
+ let at
+ if(rel){
+ const n=Number(rel[1])||({два:2,пять:5,десять:10,пятнадцать:15,пол:.5}[rel[1]?.toLowerCase()]||1)
+ at=later(n*(/час|hour/i.test(rel[2])?60:1))
+ }else{
+ const day=take(/(?:^|[\s,])(послезавтра|завтра|сегодня|day after tomorrow|tomorrow|today)(?=$|[\s,])/i)?.[1].toLowerCase()
+ const part=take(/(?:^|[\s,])(с утра|утром|дн[её]м|в обед|вечером|ночью|morning|afternoon|evening|tonight)(?=$|[\s,])/i)?.[1].toLowerCase()
+ const time=take(/(?:^|\s)(?:в|at)\s+([01]?\d|2[0-3])(?:[:.]([0-5]\d))?(?=$|[\s,])/i)
+ if(!day&&!part&&!time)return null
+ let h=time?+time[1]:/утр|morning/.test(part)?9:/вечер|evening/.test(part)?19:/ноч|tonight/.test(part)?22:part?13:10
+ if(time&&h<12&&/вечер|evening|дн/.test(part))h+=12
+ const offset=/после|day after/.test(day)?2:/завтра|tomorrow/.test(day)?1:0
+ at=+date(offset,h,Number(time?.[2]||0))
+ if(!day&&at<=Date.now())at=+date(1,h,Number(time?.[2]||0))
+ if(day&&!offset&&!part&&!time&&at<=Date.now())at=later(60)
+ }
+ return {at,name:name.replace(/^[\s,]+|[\s,]+$/g,'').replace(/\s+/g,' ')}
+}
 function edit(r){
- const presets=[[ru('Через 15 минут','In 15 minutes'),later(15)],[ru('Через час','In an hour'),later(60)],[ru('Сегодня в обед','Today at lunch'),+date(0,13)],[ru('Сегодня вечером','This evening'),+date(0,19)],[ru('Завтра утром','Tomorrow morning'),+date(1,9)],[ru('Завтра в обед','Tomorrow at lunch'),+date(1,13)],[ru('Завтра вечером','Tomorrow evening'),+date(1,19)],[ru('Послезавтра в обед','Lunch in two days'),+date(2,13)]].filter(x=>x[1]>Date.now())
- let at=r?.at||presets[1][1],range=r?.range||false,month=new Date(at),custom=false
+ const presets=[[ru('Через 5 мин','In 5 min'),later(5)],[ru('Через 30 мин','In 30 min'),later(30)],[ru('Через 15 минут','In 15 minutes'),later(15)],[ru('Через час','In an hour'),later(60)],[ru('Сегодня в обед','Today at lunch'),+date(0,13)],[ru('Сегодня вечером','This evening'),+date(0,19)],[ru('Завтра утром','Tomorrow morning'),+date(1,9)],[ru('Завтра в обед','Tomorrow at lunch'),+date(1,13)],[ru('Завтра вечером','Tomorrow evening'),+date(1,19)],[ru('Послезавтра в обед','Lunch in two days'),+date(2,13)],[ru('Через 2 часа','In 2 hours'),later(120)],[ru('Сегодня ночью','Tonight'),+date(0,22)],[ru('Послезавтра утром','In two days, AM'),+date(2,9)]].filter(x=>x[1]>Date.now()).sort((a,b)=>a[1]-b[1])
+ let shownMonth=null,at=r?.at||later(60),range=r?.range||false,month=new Date(at),custom=false
  month.setDate(1)
  modal(r?ru('Изменить','Edit reminder'):ru('Новое напоминание','New reminder'),`<textarea id="task" rows="2" placeholder="${ru('О чём напомнить?','Remind me to…')}"></textarea><div id="choices"></div><small id="timing"></small><button class="primary wide" id="save">${r?ru('Сохранить','Save'):ru('Создать','Create')}</button><small id="hint"></small>${r?'<button id="export" class="wide">'+ru('В календарь телефона','Add to calendar')+'</button><button class="wide danger" id="erase">'+ru('Удалить','Delete')+'</button>':''}`)
- const input=$('#task');input.value=r?.name||''
+  const input=$('#task');input.value=r?.name||''
+ let manual=false,parsed=null,typed='',rec,baseTime=at
+ input.insertAdjacentHTML('afterend','<button id="mic" aria-label="'+ru('Голосовой ввод','Voice input')+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/></svg></button><small id="speech"></small>')
+ const mic=$('#mic'),status=$('#speech')
+ function understand(spoken){
+ parsed=parseTime(typed)
+ if(parsed){at=parsed.at;range=false;custom=false;if(spoken&&parsed.name)input.value=parsed.name;draw()}
+ else if(!manual&&at!==baseTime){at=baseTime;draw()}
+ }
+ const Recognizer=window.SpeechRecognition||window.webkitSpeechRecognition
+ mic.onclick=()=>{
+ if(rec){rec.stop();return}
+ const fallback=()=>{status.textContent=ru('Голосовой ввод недоступен. Используйте микрофон клавиатуры.','Use the microphone on your keyboard.');input.focus()}
+ if(!Recognizer)return fallback()
+ try{
+ rec=new Recognizer();rec.lang=locale()
+ rec.onresult=e=>{if(!dialog.open||!input.isConnected)return;typed=input.value=e.results[0][0].transcript;manual=false;understand(true);refresh();status.textContent=''}
+ rec.onerror=fallback
+ rec.onend=()=>{rec=null;mic.classList.remove('picked');if(status.textContent.endsWith('…'))status.textContent=''}
+ rec.start();mic.classList.add('picked');status.textContent=ru('Слушаю…','Listening…')
+ }catch{rec=null;fallback()}
+ }
+ dialog.addEventListener('close',()=>{if(rec){rec.onerror=null;rec.abort()}},{once:true})
  function refresh(){
  $('#timing').textContent=when({at,range})
  $('#hint').textContent=at<=Date.now()?ru('Выберите время в будущем','Choose a future time'):range?ru('Сигнал в начале интервала','Alert at the start of the hour'):ru('При закрытом приложении используйте календарь телефона.','Use your calendar for alerts when the app is closed.')
  $('#save').disabled=!input.value.trim()||at<=Date.now()
  }
  function draw(){
- const choices=$('#choices')
+ const choices=$('#choices');month=new Date(at);month.setDate(1);if(custom&&shownMonth)month=shownMonth
  if(!custom){
  choices.innerHTML='<div class="grid">'+presets.map(([t,a])=>'<button data-at="'+a+'" aria-pressed="'+(a===at&&!range)+'">'+t+'<small>'+clock(a)+'</small></button>').join('')+'</div><button class="wide" id="custom">'+icon('clock')+' '+ru('Выбрать дату и время','Pick date and time')+'</button>'
- choices.querySelectorAll('[data-at]').forEach(b=>b.onclick=()=>{at=+b.dataset.at;range=false;draw()})
- $('#custom').onclick=()=>{custom=true;draw()}
+ choices.querySelectorAll('[data-at]').forEach(b=>b.onclick=()=>{manual=true;at=+b.dataset.at;range=false;draw()})
+  choices.insertAdjacentHTML('afterbegin','<div class="scale"><output></output><input type="range" min="0" max="1435" step="5" aria-label="'+ru('Время суток','Time of day')+'"><div><span>'+ru('Ночь','Night')+'</span><span>'+ru('Утро','Morning')+'</span><span>'+ru('День','Day')+'</span><span>'+ru('Вечер','Evening')+'</span></div></div>')
+ const slider=$('.scale input'),tip=$('.scale output')
+ slider.value=new Date(at).getHours()*60+new Date(at).getMinutes()
+ function paint(){
+ const n=Number(slider.value),p=n/1435
+ tip.textContent=(n<330||n>=1260?'🌙':n<600?'🌅':n<1020?'☀️':'🌇')+' '+clock(at)
+ tip.style.left='clamp(44px,'+p*100+'%,calc(100% - 44px))'
+ slider.setAttribute('aria-valuetext',clock(at))
+ }
+ paint()
+ const anchor=new Date(at),auto=anchor.toDateString()===date().toDateString()
+ slider.oninput=()=>{
+ manual=true;range=false
+ const n=Number(slider.value)
+ at=new Date(anchor).setHours(0,n,0,0)
+ if(auto&&at<=Date.now())at=+date(1,0,n)
+ choices.querySelectorAll('[data-at]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.at===String(at)))
+ paint();refresh()
+ }
+ $('#custom').onclick=()=>{custom=true;shownMonth=null;draw()}
  }else{
  const y=month.getFullYear(),m=month.getMonth(),selected=new Date(at)
  const days=Array.from({length:new Date(y,m+1,0).getDate()},(_,i)=>new Date(y,m,i+1))
@@ -115,23 +195,23 @@ function edit(r){
  <div class="bar"><b>${dayLabel(at)}</b><input type="time" id="exact" aria-label="${ru('Точное время','Exact time')}" value="${clock(at)}"></div>
  <div class="wrap">${[8,9,12,13,17,18,19,20].map(h=>{const start=new Date(at).setHours(h,0,0,0);return '<button data-slot="'+start+'" aria-pressed="'+(range&&at===start)+'" '+(start<=Date.now()?'disabled':'')+'>'+h+'–'+(h+1)+'</button>'}).join('')}</div>
  <button id="quick" class="wide">${ru('Быстрый выбор','Quick picks')}</button>`
- $('#prev').onclick=()=>{month.setMonth(m-1);draw()}
- $('#next').onclick=()=>{month.setMonth(m+1);draw()}
+ $('#prev').onclick=()=>{shownMonth=month;month.setMonth(m-1);draw()}
+ $('#next').onclick=()=>{shownMonth=month;month.setMonth(m+1);draw()}
  $('#quick').onclick=()=>{custom=false;draw()}
- choices.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{at=new Date(+b.dataset.day).setHours(selected.getHours(),selected.getMinutes(),0,0);draw()})
- choices.querySelectorAll('[data-slot]').forEach(b=>b.onclick=()=>{at=+b.dataset.slot;range=true;draw()})
- $('#exact').onchange=e=>{if(e.target.value){at=selected.setHours(...e.target.value.split(':').map(Number),0,0);range=false;draw()}}
+ choices.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{manual=true;at=new Date(+b.dataset.day).setHours(selected.getHours(),selected.getMinutes(),0,0);draw()})
+ choices.querySelectorAll('[data-slot]').forEach(b=>b.onclick=()=>{manual=true;at=+b.dataset.slot;range=true;draw()})
+ $('#exact').onchange=e=>{if(e.target.value){manual=true;at=selected.setHours(...e.target.value.split(':').map(Number),0,0);range=false;draw()}}
  }
  refresh()
  }
- input.oninput=refresh
+ input.oninput=()=>{typed=input.value;if(!manual)understand(false);refresh()}
  draw()
  if(!r)input.focus()
  if(r){$('#erase').onclick=()=>remove(r,'tasks');$('#export').onclick=()=>calendar({...r,at,range,name:input.value})}
  $('#save').onclick=()=>{
  if(!input.value.trim()||at<=Date.now())return refresh()
  const entry=r||{id:crypto.randomUUID()}
- Object.assign(entry,{at,range,name:input.value.trim(),done:0,fired:false})
+ Object.assign(entry,{at,range,name:(!manual&&parsed?.name||input.value.trim()),done:0,fired:false})
  if(!r)db.tasks.push(entry)
  dialog.close();commit()
  toast(when(entry),()=>calendar(entry),ru('В календарь','Calendar'))
@@ -188,6 +268,6 @@ function settings(){
 $('#settings').onclick=settings
 window.onstorage=e=>{if(e.key===dbKey){db=read();en=db.lang==='en';render()}}
 document.onvisibilitychange=()=>{if(!document.hidden){tick();render()}}
-render();tick();setInterval(tick,2000);setInterval(render,60000)
+render();view();tick();setInterval(tick,2000);setInterval(render,60000)
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>toast(ru('Офлайн-режим недоступен','Offline mode unavailable')))
 
