@@ -263,3 +263,49 @@ body:is([data-scope=tasks],[data-scope=goods]) :is(.intro,.columns){grid-templat
 .familyBar small{font-size:12px}
 @media(max-width:360px){#shareMenu{padding:8px;font-size:13px}.familyBar small{font-size:11px}}
 @media(max-height:610px){.fixedTop{padding-bottom:5px}.visibility button{min-height:32px}.familyBar{margin-top:2px}}
+.heading #modalTitle{flex:1;min-width:0}
+.heading #modalTitle:focus{outline:none}
+.heading #closeModal{margin-left:auto;flex:none;font-size:24px}
+.heading #closeModal:focus-visible{outline:2px solid #777;outline-offset:-5px}
+dialog[open]:has(.profileScroll){--gutter:24px;width:min(456px,100%);display:flex;flex-direction:column;overflow:hidden;max-height:94dvh;padding:0;border:0;border-radius:26px;color:#191919;box-shadow:0 16px 60px #15192425}
+dialog:has(.profileScroll)::backdrop{background:#14171c59;backdrop-filter:blur(7px)}
+dialog:has(.profileScroll) .heading{padding:16px calc(var(--gutter) - 9px) 0 var(--gutter);margin:0}
+dialog:has(.profileScroll) #modalTitle{font-size:21px;letter-spacing:-.55px;font-weight:650}
+dialog:has(.profileScroll) #closeModal{color:#434343;background:transparent}
+dialog:has(.profileScroll) #content{min-height:0;display:flex;flex-direction:column}
+.profileScroll{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:0 var(--gutter);scroll-padding:16px}
+.profileScroll .joinInfo{font-size:14px;line-height:1.45;color:#696969;margin:0 0 18px}
+.identityLine{display:flex;gap:14px;align-items:center;margin:10px 0 18px}
+.identityLine label{flex:1;font-size:13px;min-width:0;font-weight:600}
+.identityLine #memberName{display:block;border-radius:14px;margin:5px 0 0;background:white;outline:0;border:1px solid #dcdcdc;font-size:16px;font-weight:400;min-height:46px}
+.identityLine #memberName:focus{border-color:#242424;box-shadow:0 0 0 1px #242424}
+#profilePicture{align-self:end;display:flex}
+#profilePicture svg{width:58px;height:58px}
+.roleGroups details,.accessOptions{border-top:1px solid #e9e9e9}
+.roleGroups summary,.accessOptions summary{list-style:none;display:flex;align-items:center;gap:10px;min-height:53px;font-size:15px;font-weight:600;padding:8px 0;letter-spacing:-.2px}
+.roleGroups summary::-webkit-details-marker,.accessOptions summary::-webkit-details-marker{display:none}
+.roleGroups summary svg{width:19px;height:19px}
+.roleGroups summary span{margin-left:auto;font-size:13px;color:#656565;font-weight:400}
+.roleGroups summary svg:last-child{width:16px;color:#707070;transition:transform .18s}
+.roleGroups details[open] summary svg:last-child{transform:rotate(180deg)}
+.roleGroups details[open] summary span{visibility:hidden}
+.roleChoices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:0 0 16px}
+.roleChoices button{border-radius:15px;display:flex;align-items:center;gap:9px;padding:9px 10px;background:#fff;box-shadow:inset 0 0 0 1px #e6e6e6;color:#222;font-size:14px;line-height:1.2;font-weight:500;text-align:left;min-height:52px}
+.roleChoices button .portrait{width:32px;height:32px}
+.roleChoices button svg:last-child{width:15px;height:15px;margin-left:auto;display:none}
+.roleChoices button[aria-pressed=true]{color:#111;background:#f6f6f6;box-shadow:inset 0 0 0 1.6px #242424}
+.roleChoices button[aria-pressed=true] svg:last-child{display:block}
+.roleChoices button:focus-visible,.roleGroups summary:focus-visible{outline:2px solid #666;outline-offset:2px}
+.profileActions{flex:none;padding:14px var(--gutter) max(20px,env(safe-area-inset-bottom));border-top:1px solid #eee}
+.profileActions .primary{margin:0;background:#181818;border-radius:30px;font-size:16px;line-height:1.2;font-weight:600;min-height:50px;box-shadow:none;color:white}
+.profileActions .primary:active{background:#393939}
+.accessOptions summary:after{content:'+';margin-left:auto;font-size:18px}
+.accessOptions[open] summary:after{content:'−'}
+.person .portrait{width:44px;height:44px}
+.row [data-people] svg.portrait{width:27px;height:27px}
+@media(max-width:520px){dialog[open]:has(.profileScroll){--gutter:18px;border-radius:24px 24px 0 0;margin:auto auto 0}dialog:has(.profileScroll) .heading{padding-top:10px}.roleChoices button{padding:7px 8px;gap:6px;min-height:49px}.roleChoices{gap:7px}.roleChoices button .portrait{width:29px;height:29px}.roleChoices button[aria-pressed=true] svg:last-child{display:none}.roleChoices button[aria-pressed=true]{background:#f0f0f0}.roleGroups summary{min-height:48px}}
+@media(max-width:385px){.roleChoices button{font-size:13px;padding:6px;letter-spacing:-.2px}.roleChoices button .portrait{width:26px;height:26px}.roleChoices button span{overflow-wrap:anywhere}}
+@media(max-width:345px){dialog[open]:has(.profileScroll){--gutter:13px}.roleChoices button{font-size:12px;gap:4px}}
+@media(prefers-reduced-motion:reduce){.roleGroups summary svg:last-child,.roleChoices button{transition:none}}
+.roleGroups summary,.accessOptions summary{color:#282828}
+@media(min-width:521px){.roleGroups summary{min-height:48px}.profileScroll .joinInfo{margin-bottom:12px}.identityLine{margin-bottom:14px}.roleChoices{padding-bottom:12px}}

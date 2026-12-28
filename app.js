@@ -94,7 +94,7 @@ async function sync(rotate=false){
  }
  connected=true
  if(importing){
- if(window.opener)window.opener.postMessage('remiby-ready','https://mr-coins.github.io')
+ if(window.opener)window.opener.postMessage('remiby-ready',transferOrigin)
  else{importing=false;setStatus(ru('Перенос не удался. Вернитесь в личный список.','Transfer failed. Return to personal list.'));return}
  }
  if(pendingInvite&&!dirty){
@@ -126,24 +126,20 @@ function startFamily(){
  setStatus(ru('Подключение…','Connecting…'))
  let waiting=link&&!localStorage.getItem('remiby.member.'+link)
  if(waiting){
- const roles=faceNames()
- modal(ru('Как вас представить?','Introduce yourself'),'<p class="joinInfo">'+ru('Выберите значок или напишите имя. Другие участники увидят этот профиль.','Choose an icon or type a name. Members can see your profile.')+'</p><input maxlength="50" id="memberName" placeholder="'+ru('Ваше имя','Your name')+'"><div class="roles">'+faces.map((f,i)=>'<button data-role-index="'+i+'" aria-pressed="'+(i===0)+'"><span>'+f+'</span>'+roles[i]+'</button>').join('')+'</div>'+actionButton('joinList',ru('Присоединиться','Join list'),'primary'))
- let avatar=0
- $('.roles').onclick=e=>{
- const b=e.target.closest('button');if(!b)return
- avatar=Number(b.dataset.roleIndex)
- for(const x of $('.roles').children)x.setAttribute('aria-pressed',x===b)
- }
- $('#joinList').onclick=()=>{joining={avatar,name:$('#memberName').value.trim()||roles[avatar]};waiting=false;dialog.close();sync()}
+ modal(ru('Ваш профиль','Your profile'),'<div class="profileScroll"><p class="joinInfo">'+ru('Так вас увидят участники общего списка.','This is how others will see you.')+'</p>'+rolePanel()+'</div><div class="profileActions">'+actionButton('joinList',ru('Присоединиться','Join list'),'primary')+'</div>')
+ const selected=bindRoles()
+ $('#joinList').onclick=()=>{joining=selected();waiting=false;dialog.close();sync()}
  dialog.addEventListener('close',()=>{if(waiting)location.replace('https://mr-coins.github.io/Remiby/')},{once:true})
  }else sync()
- setInterval(()=>{if(!waiting&&(!document.hidden||dirty))sync()},4000)
+ const repeatSync=async()=>{if(!waiting&&(!document.hidden||dirty))await sync();setTimeout(repeatSync,dirty?2500:document.hasFocus()?7500:30000)}
+ setTimeout(repeatSync,7000)
  window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=true}})
 }
+const transferOrigin=document.referrer.startsWith('https://mr-coins.github.io/')||location.hostname.endsWith('.chatgpt.site')?'https://mr-coins.github.io':location.origin
 const familyOrigin='https://remiby-family.chaossliders.chatgpt.site'
 let transfer,deliverLink
 window.addEventListener('message',e=>{
- if(family&&e.source===window.opener&&e.origin==='https://mr-coins.github.io'&&e.data==='copied'&&$('#copied')){$('#copied').textContent=ru('Ссылка скопирована','Link copied');return}
+ if(family&&e.source===window.opener&&e.origin===transferOrigin&&e.data==='copied'&&$('#copied')){$('#copied').textContent=ru('Ссылка скопирована','Link copied');return}
  if(!family&&e.source===transfer&&e.origin===familyOrigin&&e.data==='remiby-ready'){
  transfer.postMessage({type:'remiby-copy',...copyData(),lang:db.lang},familyOrigin)
  }else if(!family&&transfer&&e.source===transfer&&e.origin===familyOrigin&&e.data?.type==='created'){
@@ -151,7 +147,7 @@ window.addEventListener('message',e=>{
  localStorage.setItem('remiby.shared','yes');sharedShortcut()
  setTimeout(()=>{if(transfer===e.source)transfer=null},1200)
  if($('#createFamily'))personalFamily()
- }else if(importing&&family&&connected&&!invite&&e.source===window.opener&&e.origin==='https://mr-coins.github.io'&&e.data?.type==='remiby-copy'){
+ }else if(importing&&family&&connected&&!invite&&e.source===window.opener&&e.origin===transferOrigin&&e.data?.type==='remiby-copy'){
  importing=false
  for(const k of ['tasks','goods'])for(const x of e.data[k])if(!db[k].some(r=>r.id===x.id))db[k].push(x)
  if(e.data.lang){db.lang=e.data.lang;en=db.lang==='en'}
@@ -160,8 +156,77 @@ window.addEventListener('message',e=>{
  if(!dirty){pendingInvite=false;familyMenu(true)}
  }
 })
-const faces=['👤','👧','👦','👩','👨','👵','👴','👶','🧑‍💼','👩‍💻','🧑‍🎓','🧑']
-const faceNames=()=>en?['Person','Girl','Boy','Mother','Father','Grandmother','Grandfather','Baby','Colleague','Coworker','Student','Friend']:['Участник','Дочь','Сын','Мама','Папа','Бабушка','Дедушка','Малыш','Коллега','Коллега','Студент','Друг']
+const faces=['👤','👧','👦','👩','👨','👵','👴','👶','🧑‍💼','👩‍🏫','🧑‍🎓','🧑','🧑‍🦱','👩‍🦱','🧔','👱‍♀️','👨‍💼']
+const faceNames=()=>en?['Member','Daughter','Son','Mom','Dad','Grandma','Grandpa','Baby','Colleague','Teacher','Student','Friend','Relative','Close friend','Neighbor','Housemate','Manager']:['Участник','Дочь','Сын','Мама','Папа','Бабушка','Дедушка','Малыш','Коллега','Учитель','Студент','Друг','Родственник','Подруга','Сосед','Соседка','Руководитель']
+const roleSets=()=>[
+ [ru('Семья','Family'),[3,4,1,2,5,6,7,12],'M3 10 12 3l9 7v10H3zM9 20v-7h6v7'],
+ [ru('Друзья','Friends'),[11,13,14,15],'M12 20 4 12C-2 5 7 0 12 7c5-7 14-2 8 5Z'],
+ [ru('Работа и учёба','Work and study'),[8,16,9,10],'M3 7h18v13H3zM8 7V4h8v3M3 12q9 4 18 0M12 12v3']
+]
+const lineArt=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="'+path+'"/></svg>'
+function portrait(n){
+ const child=[1,2,7].includes(n),gray=n===5||n===6
+ const [paper,shirt]=[['#f0f1f2','#838790'],['#fae8e5','#c27977'],['#e6f0fa','#6183ad'],['#f9e8de','#b66450'],['#e3f1ed','#438273'],['#f2ebf8','#89739f'],['#ecedf8','#69789a'],['#faf0d8','#cc983a']][n%8]
+ const hair=gray?'#a6a19d':n%3===0?'#714c38':n%3===1?'#483936':'#363238'
+ const styles=[
+ '', 'M9 16Q1 12 4 24l4-3v8q6-1 5-10M31 16q8-4 5 8l-4-3v8q-6-1-5-10',
+ 'M10 14Q19 3 31 14L29 9 16 7Z',
+ 'M9 27V15C9 1 31 1 31 15v12Z',
+ 'M10 15q-4-7 6-8l11-2-1 3q6 0 4 10Z',
+ 'M14 9a6 5 0 1 1 12 0L20 13Z',
+ 'M10 15Q9 5 20 6t10 9Z',
+ 'M20 10q-6-7 1-7 5 2 0 4',
+ 'M10 15Q11 5 19 6L30 5l-2 4 3 5Z',
+ 'M9 28V14Q9 5 20 5t11 10v13Z',
+ 'M6 8 20 3l14 5-14 6Z',
+ 'M10 14Q6 6 14 8q4-6 10-2 10-1 6 11Z',
+ 'M8 18Q4 9 11 10 10 3 17 6q4-6 8 0 9-1 7 8l-2 6Z',
+ 'M7 27Q4 20 8 15 7 6 15 6q5-5 10 0 9 1 8 11 4 9-3 12Z',
+ 'M10 12Q12 3 20 6q10-2 10 9Z',
+ 'M8 26V13q1-10 13-8 11 0 10 14l2 8Z',
+ 'M10 15Q9 5 20 6l8-1 2 8Z']
+ const bangs=n===7?'':n===6?'M11 17Q15 5 25 11l4 6v-7L20 6l-9 5Z':n===1?'M10 16Q12 7 20 7t10 9l-8-2-2-3-1 3Z':'M10 17Q8 5 20 6t10 11q-4-1-6-6-2 4-14 6Z'
+ return '<svg viewBox="0 0 40 40" class="portrait" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="'+paper+'"/>'+
+ (!n?'<g fill="none" stroke="#70757d" stroke-width="1.8" stroke-linecap="round"><circle cx="20" cy="15" r="5.5"/><path d="M10 31c0-10 20-10 20 0"/></g>':
+ '<g transform="'+(child?'translate(2 5) scale(.9)':'translate(0 1)')+'"><path fill="'+hair+'" d="'+styles[n]+'"/><path d="M7 34q2-10 13-10t13 10q-13 10-26 0" fill="'+shirt+'"/><rect x="16.6" y="21" width="6.8" height="8" rx="3" fill="#e8aa83"/><rect x="11" y="8" width="18" height="18.5" rx="8.7" fill="#fac8a4"/><path fill="'+hair+'" d="'+bangs+'"/>'+
+ (n===10?'<path fill="#383c49" d="M5 7 20 2l15 5-15 5z"/><path d="M33 8v9" stroke="#af8236" stroke-width="2"/>':'')+
+ (n===4||n===14?'<path fill="'+hair+'" d="M11 18q3 5 9 4t9-4q0 9-9 9t-9-9"/>':'')+
+ '<g fill="#392d2a"><circle cx="16.5" cy="18" r="1"/><circle cx="23.5" cy="18" r="1"/></g><path d="M18 21q2 2 4 0" stroke="#945a48" stroke-width="1.1" stroke-linecap="round" fill="none"/>'+
+ (gray||n===9||n===16?'<g fill="none" stroke="#574f51" stroke-width="1"><circle cx="16" cy="18" r="3"/><circle cx="24" cy="18" r="3"/><path d="M19 18h2"/></g>':'')+
+ (n===8||n===16?'<path fill="#fff" d="m14 26 6 3 6-3-6 10z"/>':'')+'</g>')+'</svg>'
+}
+function rolePanel(){
+ return '<div class="identityLine"><span id="profilePicture"></span><label>'+ru('Имя','Name')+'<input type="text" id="memberName" maxlength="50" autocomplete="off" placeholder="'+ru('Как вас называть?','Your name')+'"></label></div><div class="roleGroups"></div>'
+}
+function bindRoles(initial=0,name=''){
+ let chosen=initial
+ const field=$('#memberName'),groups=$('.roleGroups'),names=faceNames()
+ field.value=name
+ groups.innerHTML=roleSets().map(([title,ids,path],i)=>'<details '+(ids.includes(initial)||(!initial&&!i)?'open':'')+'><summary>'+lineArt(path)+title+'<span></span>'+lineArt('m6 9 6 6 6-6')+'</summary><div class="roleChoices">'+ids.map(n=>'<button type="button" data-role-index="'+n+'">'+portrait(n)+'<span>'+names[n]+'</span>'+lineArt('m5 13 4 4L19 7')+'</button>').join('')+'</div></details>').join('')
+ for(const d of groups.children)d.querySelector('summary').onclick=e=>{
+ e.preventDefault()
+ const next=!d.open
+ for(const x of groups.children)x.open=x===d&&next
+ }
+ function repaint(){
+ $('#profilePicture').innerHTML=portrait(chosen)
+ field.placeholder=chosen?names[chosen]:ru('Как вас называть?','Your name')
+ for(const d of groups.children){
+ const items=d.querySelectorAll('[data-role-index]')
+ let selected=false
+ for(const b of items){const is=chosen===+b.dataset.roleIndex;b.setAttribute('aria-pressed',is);selected||=is}
+ d.querySelector('summary span').textContent=selected?names[chosen]:''
+ }
+ }
+ groups.onclick=e=>{
+ const b=e.target.closest('[data-role-index]');if(!b)return
+ if(field.value===names[chosen])field.value=''
+ chosen=chosen===+b.dataset.roleIndex?0:+b.dataset.roleIndex
+ repaint()
+ }
+ repaint()
+ return ()=>({avatar:chosen,name:field.value.trim()||names[chosen]})
+}
 const scopeName=k=>({both:ru('Покупки и напоминания','Both lists'),tasks:ru('Только напоминания','Reminders only'),goods:ru('Только покупки','Shopping only')})[k]
 const actionButton=(id,title,cls='')=>'<button class="wide '+cls+'" id="'+id+'">'+title+'</button>'
 function sharedShortcut(){
@@ -200,10 +265,8 @@ async function updateGroup(op,details){
 }
 function memberCard(m){
  const flags=[['complete',ru('Отмечать выполненное','Mark complete')],['edit',ru('Редактировать записи','Edit items')],['remove',ru('Удалять записи','Delete items')]]
- modal(ru('Участник','Member'),'<div class="profile"><small>'+escapeHTML(m.device||'')+(m.joined?' · '+ru('С нами с ','Joined ')+fmt(m.joined,{day:'numeric',month:'short',year:'numeric'}):'')+'</small><input id="memberName" maxlength="50" aria-label="'+ru('Имя','Name')+'"><div class="faces">'+faces.map((f,i)=>'<button data-face="'+i+'" aria-label="'+faceNames()[i]+'" aria-pressed="'+(i===m.avatar)+'">'+f+'</button>').join('')+'</div><h3>'+ru('Что доступно','Visible lists')+'</h3><select id="scope">'+['both','goods','tasks'].map(k=>'<option value="'+k+'">'+scopeName(k)+'</option>').join('')+'</select><small>'+ru('Участник может читать и добавлять записи в выбранных списках.','Can view and add items in selected lists.')+'</small><div class="rights"><label>'+ru('Полный доступ к записям','Full item access')+'<input type="checkbox" id="allRights"></label>'+flags.map(([k,title])=>'<label>'+title+'<input type="checkbox" id="'+k+'"></label>').join('')+'</div><small id="rotation"></small></div>'+actionButton('apply',ru('Сохранить','Save'),'primary')+actionButton('disconnect',ru('Отключить участника','Remove member'),'danger'))
- let avatar=m.avatar
- $('#memberName').value=m.name
- $('.faces').onclick=e=>{const b=e.target.closest('[data-face]');if(!b)return;avatar=Number(b.dataset.face);for(const x of $('.faces').children)x.setAttribute('aria-pressed',x===b)}
+ modal(ru('Участник','Member'),'<div class="profileScroll profile"><small>'+escapeHTML(m.device||'')+(m.joined?' · '+ru('С нами с ','Joined ')+fmt(m.joined,{day:'numeric',month:'short',year:'numeric'}):'')+'</small>'+rolePanel()+'<details class="accessOptions"><summary>'+ru('Права доступа','Permissions')+'</summary><h3>'+ru('Что доступно','Visible lists')+'</h3><select id="scope">'+['both','goods','tasks'].map(k=>'<option value="'+k+'">'+scopeName(k)+'</option>').join('')+'</select><small>'+ru('Участник может читать и добавлять записи в выбранных списках.','Can view and add items in selected lists.')+'</small><div class="rights"><label>'+ru('Полный доступ к записям','Full item access')+'<input type="checkbox" id="allRights"></label>'+flags.map(([k,title])=>'<label>'+title+'<input type="checkbox" id="'+k+'"></label>').join('')+'</div><small id="rotation"></small>'+actionButton('disconnect',ru('Отключить участника','Remove member'),'danger')+'</details></div><div class="profileActions">'+actionButton('apply',ru('Сохранить','Save'),'primary')+'</div>')
+ const selected=bindRoles(m.avatar,m.name)
  $('#scope').value=m.scope
  $('#scope').onchange=()=>$('#rotation').textContent=$('#scope').value!==m.scope&&$('#scope').value!=='both'?ru('Ссылка для новых участников изменится. Подключённые останутся.','The invitation link will change. Existing members stay connected.'):''
  const all=$('#allRights')
@@ -212,7 +275,7 @@ function memberCard(m){
  check()
  all.onchange=()=>{for(const [k] of flags)$('#'+k).checked=all.checked}
  $('#apply').onclick=()=>{
- const name=$('#memberName').value.trim()
+ const {avatar,name}=selected()
  if(!name){$('#memberName').focus();return}
  updateGroup('profile',{token:m.token,avatar,name,scope:$('#scope').value,...Object.fromEntries(flags.map(([k])=>[k,$('#'+k).checked]))})
  }
@@ -224,7 +287,7 @@ function familyMenu(fresh=false){
  let body=''
  if(host){
  body='<div class="inviteCard"><h3>'+ru('Ссылка для приглашения','Invite link')+'</h3><input readonly id="url" aria-label="'+ru('Ссылка','Link')+'">'+actionButton('share',ru('Копировать ссылку','Copy link'),'primary')+'<small id="copied" role="status"></small></div><small>'+ru('Любой со ссылкой увидит оба списка и сможет добавлять записи.','Anyone with the link can see both lists and add items.')+'</small><h3>'+ru('Участники','Members')+' · '+members.length+'</h3>'+
- (members.length?members.map((m,i)=>'<button class="person" data-member="'+i+'"><span>'+faces[m.avatar]+'</span><span>'+escapeHTML(m.name)+'<small>'+scopeName(m.scope)+'</small></span><i>›</i></button>').join(''):'<p class="noPeople">'+ru('Здесь появятся те, кто откроет ссылку.','People appear here when they open the link.')+'</p>')+
+ (members.length?members.map((m,i)=>'<button class="person" data-member="'+i+'"><span>'+portrait(m.avatar)+'</span><span>'+escapeHTML(m.name)+'<small>'+scopeName(m.scope)+'</small></span><i>›</i></button>').join(''):'<p class="noPeople">'+ru('Здесь появятся те, кто откроет ссылку.','People appear here when they open the link.')+'</p>')+
  '<details><summary>'+ru('Управление списком','List settings')+'</summary>'+actionButton('rotate',ru('Заменить ссылку','Replace link'))+(registered?actionButton('logout',ru('Выйти','Sign out')):'<small>'+ru('Доступ владельца хранится в этом браузере.','Owner access is saved in this browser.')+'</small>'+actionButton('account',ru('Аккаунт по желанию','Optional account')))+'</details>'
  }else if(invite&&connected){
  body='<h3>'+escapeHTML(label||title)+'</h3><p>'+scopeName(access.scope)+'</p><small>'+[ru('Чтение и добавление','View and add'),access.complete&&ru('Выполнение','Complete'),access.edit&&ru('Правка','Edit'),access.remove&&ru('Удаление','Delete')].filter(Boolean).join(' · ')+'</small>'
@@ -245,7 +308,7 @@ function familyMenu(fresh=false){
  $('#share').onclick=copy
  if(fresh===true){
  copy()
- window.opener?.postMessage({type:'created',url},'https://mr-coins.github.io')
+ window.opener?.postMessage({type:'created',url},transferOrigin)
  }
  $('#rotate').onclick=()=>{if(confirm(ru('Заменить ссылку? Подключённые устройства останутся.','Replace the link and keep current members?')))updateGroup('rotate',{})}
  content.querySelectorAll('[data-member]').forEach(b=>b.onclick=()=>memberCard(members[Number(b.dataset.member)]))
@@ -266,7 +329,7 @@ const drawing=shop=>`<svg viewBox="0 0 150 100" aria-hidden="true"><ellipse cx="
 ${shop?'<path fill="#ffbe74" d="M51 61 29 25Q24 9 40 15L69 56M35 33l8-5M42 45l8-5"/><path fill="#9bd5ac" d="M89 59Q74 3 100 12Q108 17 99 40Q117 12 125 27Q130 42 89 59Z"/><circle cx="71" cy="38" r="15" fill="#ff968b"/><path fill="#bec5ff" d="M33 43h83l-9 41H44z"/><path d="M56 55l3 17m15-17v17m17-17-2 17M30 43h89"/>':'<path d="M52 76l-7 10m51-10 8 10M40 37Q23 24 43 13Q56 6 62 20M91 19Q105 4 116 21Q121 32 111 36" fill="#a2adff"/><circle cx="76" cy="49" r="36" fill="#b6bfff"/><circle cx="76" cy="49" r="28" fill="white"/><path d="M76 31v18l14 7" fill="none"/><circle cx="76" cy="49" r="3" fill="#343957"/>'}
 <path d="M16 44v10m-5-5h10m109 8v12m-6-6h12" stroke="#929bea"/><circle cx="22" cy="72" r="3" fill="#ffbf60" stroke="none"/></g></svg>`
 const dialog=$('dialog'), content=$('#content'), product=$('#product'), notice=$('#notice')
-function modal(title,html){$('.heading .tools')?.remove();$('#modalTitle').textContent=title;content.innerHTML=html;if(!dialog.open)dialog.showModal();dialog.scrollTop=0}
+function modal(title,html){$('.heading .tools')?.remove();$('#modalTitle').textContent=title;content.innerHTML=html;if(!dialog.open)dialog.showModal();dialog.scrollTop=0;if($('.profileScroll')){$('#modalTitle').tabIndex=-1;$('#modalTitle').focus({preventScroll:true})}}
 $('#closeModal').onclick=()=>dialog.close()
 dialog.onclick=e=>{if(e.target===dialog&&e.clientY<dialog.getBoundingClientRect().top)dialog.close()}
 let hide,undo
@@ -415,8 +478,8 @@ function assigneeOptions(r,shop){
 function peopleButtons(r,shop){
  if(!family)return ''
  const other=r.author&&r.author!==selfId
- const author=other?'<button data-people aria-label="'+ru('Автор','Requested by')+' '+escapeHTML(person(r.author).name)+'">'+faces[person(r.author).avatar]+'</button>':''
- const assigned=r.assignee?'<button data-people class="assigned" aria-label="'+ru('Отвечает','Assigned to')+' '+escapeHTML(person(r.assignee).name)+'">'+faces[person(r.assignee).avatar]+'</button>':!invite&&!r.done&&eligible(shop).length?'<button data-people class="assign" aria-label="'+ru('Назначить','Assign')+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="9" cy="7" r="3.5"/><path d="M2 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2m0-11h6m-3-3v6"/></svg></button>':''
+ const author=other?'<button data-people aria-label="'+ru('Автор','Requested by')+' '+escapeHTML(person(r.author).name)+'">'+portrait(person(r.author).avatar)+'</button>':''
+ const assigned=r.assignee?'<button data-people class="assigned" aria-label="'+ru('Отвечает','Assigned to')+' '+escapeHTML(person(r.assignee).name)+'">'+portrait(person(r.assignee).avatar)+'</button>':!invite&&!r.done&&eligible(shop).length?'<button data-people class="assign" aria-label="'+ru('Назначить','Assign')+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="9" cy="7" r="3.5"/><path d="M2 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2m0-11h6m-3-3v6"/></svg></button>':''
  return author+assigned
 }
 function assignmentMenu(r,shop){

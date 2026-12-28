@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Аккаунт Remiby</title><link rel="stylesheet" href="/style.css">
+<main style="max-width:480px;margin:6vh auto"><section style="padding:24px;cursor:auto">
+<h2>Аккаунт Remiby</h2><p>Чтобы открыть общий список с другого устройства, сохраните его в аккаунте.</p>
+<form id="login" style="display:grid;margin-top:18px">
+<input type="email" name="email" autocomplete="email" placeholder="Электронная почта" required>
+<input type="password" name="password" autocomplete="current-password" minlength="12" placeholder="Пароль от 12 символов" required>
+<small>Подтверждение почты и восстановление пароля пока недоступны.</small>
+<button value="login" class="primary">Войти</button><button value="register">Создать аккаунт</button>
+<small role="status"></small><a href="/family#own">Вернуться без регистрации</a></form>
+</section></main>
+<script>
+document.getElementById('login').onsubmit=async e=>{
+ e.preventDefault()
+ const body={...Object.fromEntries(new FormData(e.target)),op:e.submitter.value}
+ const status=document.querySelector('[role=status]')
+ status.textContent='Подождите…'
+ try{
+ const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json','x-remiby':'1'},body:JSON.stringify(body)})
+ if(r.ok){location.replace('/family#own');return}
+ status.textContent=r.status===409?'Почта уже занята':r.status===429?'Повторите через 10 минут':'Проверьте почту и пароль'
+ }catch{status.textContent='Нет подключения'}
+}
+</script></html>
