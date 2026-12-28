@@ -105,7 +105,7 @@ function openPlan(value=''){
  if(ai)try{
  const response=await fetch(familyOrigin+'/plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,now:stamp(Date.now())}),signal:AbortSignal.any([abort.signal,AbortSignal.timeout(32000)])})
  if(!response.ok)throw Error()
- items=modelPlan(alignItems((await response.json()).items,text))
+ items=reconcilePlan((await response.json()).items,text)
  }catch{local=true}
  if(!field.isConnected||!dialog.open||abort.signal.aborted)return
  if(local)items=localPlan(text)
@@ -257,7 +257,7 @@ function detectOp(s){
  const qty=quantityOf(name.replace(/^.*\sна\s+/i,'')+' товар').qty
  return matchOperation('edit',name,{at:t?.at,qty})
  }
- if(/(?:уже\s|готово|выполнен|купил[аи]?(\s|$)|помыл[аи]?(\s|$)|оплатил[аи]?(\s|$)|сделал[аи]?(\s|$)|finished |bought |completed )/i.test(name))return matchOperation('done',name)
+ if(/(?:уже\s+(?!не |надо |нужно |пора |хочу |завтра)|готово|выполнен|купил[аи]?(\s|$)|помыл[аи]?(\s|$)|оплатил[аи]?(\s|$)|сделал[аи]?(\s|$)|finished |bought |completed )/i.test(name))return matchOperation('done',name)
 }
 function permittedChange(c,op){
  if(!invite||c.private)return true
@@ -348,5 +348,26 @@ function alignItems(items,text){
  }else x.kind='todo'
  return x
  })
+}
+function reconcilePlan(items,text){
+ const result=modelPlan(alignItems(items,text))
+ const matches=(left,right)=>terms(left).some(w=>w.length>1&&terms(right).some(t=>w===t||w.length>=4&&t.length>=4&&w.slice(0,4)===t.slice(0,4)))
+ const ops=localPlan(text).filter(r=>r.op)
+ const used=new Set()
+ for(const hint of ops){
+ const match=result.find(r=>r.op===hint.op&&!used.has(r)&&matches(hint.q,r.q))
+ if(match){
+ used.add(match)
+ if(hint.selected===-1&&hint.choices[0]?.score&&hint.choices[1]?.score===hint.choices[0].score)match.selected=-1
+ if(!match.change.at&&hint.change.at)match.change.at=hint.change.at
+ continue
+ }
+ // An instruction to change a record should never create a second copy.
+ const wrong=result.findIndex(r=>!r.op&&matches(hint.q,r.name))
+ if(wrong>=0)result.splice(wrong,1,hint)
+ else result.push(hint)
+ used.add(hint)
+ }
+ return result
 }
 
