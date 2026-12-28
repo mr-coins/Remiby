@@ -83,7 +83,7 @@ async function sync(rotate=false){
  selfId=res.self;roster=res.roster||[]
  if(!filterKey){
  filterKey='remiby.filters.'+selfId
- try{const prefs=JSON.parse(localStorage.getItem(filterKey)||'{}');for(const k of kinds)setSection(k,prefs[k])}catch{}
+ try{const prefs=JSON.parse(localStorage.getItem(filterKey)||'{}');for(const k of sections)setSection(k,prefs[k])}catch{}
  render()
  }
  $('.visibility').hidden=false
@@ -129,7 +129,7 @@ function startFamily(){
  $('#everyone').textContent=ru('Общее','Shared')
  $('.visibility').insertAdjacentHTML('beforeend','<button id="resetScope" aria-label="'+ru('Сбросить фильтры','Reset filters')+'">'+glyph('<path d="M4 11a8 8 0 1 1 2 7M4 4v7h7"/>')+'</button>')
  $('#resetScope').onclick=()=>{filterMode(false);location.hash='';window.scrollTo(0,0)}
- $('#onlyLocal').onclick=()=>{for(const key of kinds)setSection(key,2);render()}
+ $('#onlyLocal').onclick=()=>{for(const key of sections)setSection(key,2);render()}
  $('#mine').onclick=()=>filterMode(true)
  $('#everyone').onclick=()=>filterMode(false)
  $('.columns').inert=true;$('.intro').inert=true
@@ -242,7 +242,7 @@ function bindRoles(initial=0,name=''){
  repaint()
  return ()=>({avatar:chosen,name:field.value.trim()||names[chosen]})
 }
-const scopeName=k=>({both:ru('Все разделы','Both lists'),tasks:ru('Напоминания и задачи','Reminders and tasks'),goods:ru('Только покупки','Shopping only')})[k]
+const scopeName=k=>({both:ru('Все разделы','Both lists'),tasks:ru('Только напоминания','Reminders only'),goods:ru('Только покупки','Shopping only')})[k]
 const actionButton=(id,title,cls='')=>'<button class="wide '+cls+'" id="'+id+'">'+title+'</button>'
 function sharedShortcut(){}
 function personalFamily(){
@@ -466,6 +466,7 @@ function drawBasketFire(){
  $('.plus').insertAdjacentHTML('beforebegin',fire(shoppingLevel,'basket',ru('Покупка','Item')))
 }
 function view(){
+ if(location.hash==='#todos')history.replaceState(null,'','#tasks')
  const mode=location.hash.slice(1)
  document.body.dataset.view=mode
  $('#back').hidden=!['tasks','goods','frequent','todos'].includes(mode)
@@ -522,7 +523,7 @@ function assignmentMenu(r,shop){
  const author=person(r.author)
  modal(ru('Участники','People'),'<h3 class="itemName">'+escapeHTML(r.name)+'</h3><small>'+ru('Автор','Requested by')+'</small><p>'+displayName(r.author)+'</p>'+
  (invite||r.done?'<small>'+ru('Отвечает','Assigned to')+'</small><p>'+(r.assignee?displayName(r.assignee):ru('Без назначения','Unassigned'))+'</p>':assigneeOptions(r,shop)+
- (!shop&&!r.todo?'<small>'+ru('Сигнал получит ответственный.','Only the assignee gets the alert.')+'</small>':'')+actionButton('assignSave',ru('Сохранить','Save'),'primary'))+
+ (!shop&&signalMode(r)!=='off'?'<small>'+ru('Сигнал получит ответственный.','Only the assignee gets the alert.')+'</small>':'')+actionButton('assignSave',ru('Сохранить','Save'),'primary'))+
  (!invite&&roster.includes(author)?actionButton('openPerson',ru('Карточка участника','Member profile')):''))
  if($('#assignSave'))$('#assignSave').onclick=()=>{r.assignee=$('#toPerson').value;dialog.close();commit()}
  if($('#openPerson'))$('#openPerson').onclick=()=>memberCard(members.find(m=>m.id===r.author))
@@ -536,21 +537,22 @@ const scopeGlyph=n=>glyph([
 const scopeLabel=n=>[ru('Общее','Shared'),ru('Мне','Assigned'),ru('Моё','Mine')][n]
 const modeOf=k=>localMode.has(k)?2:assignedMode.has(k)?1:0
 function setSection(k,n){
+ k=listKind(k)
  localMode.delete(k);assignedMode.delete(k)
  if(n===1)assignedMode.add(k)
  if(n===2)localMode.add(k)
- if(filterKey)try{localStorage.setItem(filterKey,JSON.stringify(Object.fromEntries(kinds.map(key=>[key,modeOf(key)]))))}catch{}
+ if(filterKey)try{localStorage.setItem(filterKey,JSON.stringify(Object.fromEntries(sections.map(key=>[key,modeOf(key)]))))}catch{}
 }
 function markFilter(){
  if(!family||!$('#mine'))return
  ;['everyone','mine','onlyLocal'].forEach((id,n)=>{
  const b=$('#'+id);b.innerHTML=scopeGlyph(n)+scopeLabel(n)
- b.setAttribute('aria-pressed',kinds.every(k=>modeOf(k)===n))
+ b.setAttribute('aria-pressed',sections.every(k=>modeOf(k)===n))
  })
  $('#resetScope').disabled=!localMode.size&&!assignedMode.size&&!location.hash
 }
 function filterMode(next){
- for(const k of kinds)setSection(k,next?1:0)
+ for(const k of sections)setSection(k,next?1:0)
  render()
 }
 function scopeMenu(kind){
@@ -608,21 +610,21 @@ function render(){
  $('.plus').innerHTML=icon('plus');$('.plus').ariaLabel=ru('Добавить','Add')
  $('#plan').innerHTML=planGlyph+ru('Ai Спланировать','Ai Plan')
  $('#plan').onclick=()=>openPlan()
- for(const kind of ['reminder','todo','good']){
- const shop=kind==='good',todo=kind==='todo',priv=family&&localMode.has(kind)
+ for(const kind of sections){
+ const shop=kind==='good',priv=family&&localMode.has(kind)
  const source=priv?personal:db,guest=invite&&!priv
- const list=shop?'goods':todo?'todos':'tasks'
- const title=$(shop?'#st':todo?'#tt':'#rt')
- const data=shop?source.goods:source.tasks.filter(r=>!!r.todo===todo),visible=family&&!priv&&assignedMode.has(kind)?data.filter(r=>r.assignee===selfId):data,active=visible.filter(r=>!r.done).sort((a,b)=>(b.priority||0)-(a.priority||0)||(shop?b.added-a.added:todo?0:a.at-b.at)),done=visible.filter(r=>r.done).sort((a,b)=>b.done-a.done)
- const holder=$(shop?'#shopping':todo?'#todos':'#reminders'),opened=holder.querySelector('details')?.open
- title.innerHTML='<button data-list="'+list+'">'+(todo?todoGlyph:icon(shop?'bag':'bell'))+kindTitle(kind)+'<span>'+active.length+'</span><i>›</i></button>'
+ const list=shop?'goods':'tasks'
+ const title=$(shop?'#st':'#rt')
+ const data=shop?source.goods:source.tasks,visible=family&&!priv&&assignedMode.has(kind)?data.filter(r=>r.assignee===selfId):data,active=visible.filter(r=>!r.done).sort((a,b)=>(b.priority||0)-(a.priority||0)||(shop?b.added-a.added:(a.at||Infinity)-(b.at||Infinity))),done=visible.filter(r=>r.done).sort((a,b)=>b.done-a.done)
+ const holder=$(shop?'#shopping':'#reminders'),opened=holder.querySelector('details')?.open
+ title.innerHTML='<button data-list="'+list+'">'+(icon(shop?'bag':'bell'))+kindTitle(kind)+'<span>'+active.length+'</span><i>›</i></button>'
  if(family){
  const filter=modeOf(kind)
  title.insertAdjacentHTML('beforeend','<button class="scopePick" data-private="'+priv+'" aria-label="'+kindTitle(kind)+' · '+scopeLabel(filter)+'">'+scopeGlyph(filter)+'</button>')
  title.lastChild.onclick=()=>scopeMenu(kind)
  }
- const row=r=>`<div class="row" data-id="${r.id}"><button data-check ${guest&&(!canFinish||r.done&&!access.edit)?'disabled':''} aria-label="${r.done?ru('Вернуть','Restore'):ru('Отметить','Complete')} ${escapeHTML(r.name)}">${r.done?'✓':'<i class="circle"></i>'}</button>${shop?'<span class="food">'+food(r.name)+'</span>':''}<button class="item" ${guest&&(!access.edit&&!access.remove||r.done)?'disabled':''}>${escapeHTML(r.name)}${shop||todo?(shop&&r.qty?'<small>'+escapeHTML(r.qty)+'</small>':''):'<small class="'+(!r.done&&r.at<Date.now()?'late':'')+'">'+timeIcon(r.at)+planTime(r)+'</small>'}${linkedLabel(r,source)?'<small>'+escapeHTML(linkedLabel(r,source))+'</small>':''}${r.repeat?'<small>↻ '+repeatText(r.repeat)+'</small>':''}</button>${priv?'':peopleButtons(r,shop)}${guest&&!access.edit?'':r.done&&guest&&!canFinish?'':r.done?'<button class="again" aria-label="'+ru('Повторить','Repeat')+'"><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 4 9l5 5M4 9h10a5 5 0 0 1 0 10h-3"/></svg></button>':fire(r.priority,r.id,r.name)}</div>`
- const empty=todo?ru('Задач нет','No tasks yet'):shop?ru('Список пуст','Your list is empty'):ru('Всё спокойно','All clear')
+ const row=r=>`<div class="row" data-id="${r.id}"><button data-check ${guest&&(!canFinish||r.done&&!access.edit)?'disabled':''} aria-label="${r.done?ru('Вернуть','Restore'):ru('Отметить','Complete')} ${escapeHTML(r.name)}">${r.done?'✓':'<i class="circle"></i>'}</button>${shop?'<span class="food">'+food(r.name)+'</span>':''}<button class="item" ${guest&&(!access.edit&&!access.remove||r.done)?'disabled':''}>${escapeHTML(r.name)}${r.todo?'<small>'+signalLabel(r)+'</small>':shop?(shop&&r.qty?'<small>'+escapeHTML(r.qty)+'</small>':''):'<small class="'+(!r.done&&r.at<Date.now()?'late':'')+'">'+timeIcon(r.at)+[planTime(r),signalLabel(r)].filter(Boolean).join(" · ")+'</small>'}${linkedLabel(r,source)?'<small>'+escapeHTML(linkedLabel(r,source))+'</small>':''}${r.repeat?'<small>↻ '+repeatText(r.repeat)+'</small>':''}</button>${priv?'':peopleButtons(r,shop)}${guest&&!access.edit?'':r.done&&guest&&!canFinish?'':r.done?'<button class="again" aria-label="'+ru('Повторить','Repeat')+'"><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 4 9l5 5M4 9h10a5 5 0 0 1 0 10h-3"/></svg></button>':fire(r.priority,r.id,r.name)}</div>`
+ const empty=shop?ru('Список пуст','Your list is empty'):ru('Всё спокойно','All clear')
  if(shop&&!priv&&location.hash==='#frequent'){
  const all=frequencies()
  $('#st').innerHTML='<button>'+icon('frequent')+ru('Мои покупки','My staples')+'</button>'
@@ -631,7 +633,7 @@ function render(){
  continue
  }
  const shown=shop||location.hash==='#'+list?active:active.slice(0,5)
- holder.innerHTML=(active.length?shown.map(row).join(''):`<div class="empty">${todo?todoGlyph:drawing(shop)}<div><b>${empty}</b></div></div>`)+(shown.length<active.length?'<button class="more" data-list="'+list+'">'+ru('Ещё','More')+' '+(active.length-shown.length)+' ›</button>':'')+(done.length?'<details '+(opened?'open':'')+'><summary>'+(shop?ru('Куплено','Bought'):ru('Выполнено','Completed'))+' · '+done.length+'</summary>'+done.map(row).join('')+'</details>':'')
+ holder.innerHTML=(active.length?shown.map(row).join(''):`<div class="empty">${drawing(shop)}<div><b>${empty}</b></div></div>`)+(shown.length<active.length?'<button class="more" data-list="'+list+'">'+ru('Ещё','More')+' '+(active.length-shown.length)+' ›</button>':'')+(done.length?'<details '+(opened?'open':'')+'><summary>'+(shop?ru('Куплено','Bought'):ru('Выполнено','Completed'))+' · '+done.length+'</summary>'+done.map(row).join('')+'</details>':'')
  if(shop&&!priv){
  const button=document.createElement('button')
  button.className='favoritesLink'
@@ -643,7 +645,7 @@ function render(){
  holder.onclick=e=>{
  const r=data.find(x=>x.id===e.target.closest('.row')?.dataset.id);if(!r)return
  if(e.target.closest('[data-people]')){assignmentMenu(r,shop);return}
- if(r.done&&todo){if(!guest||canFinish&&access.edit){r.done=0;commit()}return}
+ if(r.done&&r.todo){if(!guest||canFinish&&access.edit){r.done=0;commit()}return}
  if(r.done){
  if(guest&&(!canFinish||!access.edit))return
  if(shop){if(data.some(g=>!g.done&&norm(g.name)===norm(r.name)))return toast(ru('Уже в списке','Already listed'));r.done=0;r.used++;r.added=Date.now();commit()}
@@ -667,11 +669,11 @@ function render(){
  }
  if(guest&&!canFinish&&e.target.closest('[data-check]'))return
  if(e.target.closest('[data-check]')){
- if(!shop&&!todo&&r.repeat&&!r.done){const before={...r};r.at=nextTime(r.at,r.repeat);r.fired=false;commit();if(guest)return;toast(when(r),()=>{Object.assign(r,before);commit()});return}
- const old=r.done;r.done=old?0:Date.now();if((shop||todo)&&r.done&&r.repeat)r.next=nextTime(r.done,r.repeat);commit()
+ if(!shop&&!r.todo&&r.repeat&&!r.done){const before={...r};r.at=nextTime(r.at,r.repeat);r.fired=false;commit();if(guest)return;toast(when(r),()=>{Object.assign(r,before);commit()});return}
+ const old=r.done;r.done=old?0:Date.now();if((shop||r.todo)&&r.done&&r.repeat)r.next=nextTime(r.done,r.repeat);commit()
  if(guest)return
  toast(old?ru('Возвращено','Restored'):shop?ru('Куплено','Bought'):ru('Готово','Done'),()=>{r.done=old;commit()})
- }else if(e.target.closest('button,.food')){if(priv||todo||r.event||r.minutes||r.parent)reviewPlan([{...seed(kind),...r,private:priv}],r);else if(shop)buyModal(r);else edit(r)}
+ }else if(e.target.closest('button,.food')){if(priv||r.todo||r.event||r.minutes||r.parent)reviewPlan([{...seed(r.todo?'todo':kind),...r,private:priv}],r);else if(shop)buyModal(r);else edit(r)}
  }
  }
  suggest()
@@ -876,6 +878,9 @@ function edit(r){
  month.setDate(1)
  modal(ru('Напоминание','Reminder'),`<textarea id="task" rows="2" placeholder="${ru('О чём напомнить?','Remind me to…')}"></textarea><div id="choices"></div><small id="timing"></small><button class="primary wide" id="save">${r?.id?ru('Сохранить','Save'):ru('Создать','Create')}</button><small id="hint"></small>${r?.id?'<button class="wide danger" id="erase">'+ru('Удалить','Delete')+'</button>':''}`)
   const input=$('#task');input.value=r?.name||''
+ const prefs={kind:'reminder',signal:signalMode(r||{}),lead:r?.lead||0,at}
+ const controls=()=>signalFields(prefs,refresh)
+ $('#choices').before(controls())
  let manual=false,parsed=null,typed='',rec,baseTime=at
  input.insertAdjacentHTML('afterend','<button id="mic" aria-label="'+ru('Голосовой ввод','Voice input')+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/></svg></button><small id="speech"></small>')
  taskLevel=r?.priority||0;const mic=$('#mic'),status=$('#speech')
@@ -886,7 +891,12 @@ function edit(r){
  edit(copy)
  })
  function understand(spoken){
- const found=extractRepeat(typed)
+ const intent=speechSignal(typed)
+ if(intent.signal||intent.lead||intent.undated){
+ prefs.kind=intent.undated?'todo':'reminder';prefs.todo=intent.undated;prefs.signal=intent.signal||'ring';prefs.lead=intent.lead||0
+ $('.signalFields').replaceWith(controls())
+ }
+ const found=extractRepeat(intent.name)
  if(found.rule||autoRule){cycle.display(found.rule||null);autoRule=!!found.rule}
  parsed=parseTime(found.text)
  if(!parsed&&found.rule)parsed={at:baseTime,name:found.text.replace(/^(напомни мне|напомни|remind me to)\s+/i,'')}
@@ -909,9 +919,11 @@ function edit(r){
  }
  dialog.addEventListener('close',()=>{if(rec){rec.onerror=null;rec.abort()}},{once:true})
  function refresh(){
- $('#timing').textContent=when({at,range})
- $('#hint').textContent=at<=Date.now()?ru('Выберите время в будущем','Choose a future time'):range?ru('Сигнал в начале интервала','Alert at the start of the hour'):''
- $('#save').disabled=!input.value.trim()||at<=Date.now()
+ $('#choices').hidden=!!prefs.todo
+ $('#timing').textContent=prefs.todo?'':when({at,range})
+ if(prefs.todo){$('#hint').textContent='';$('#save').disabled=!input.value.trim();return}
+ $('#hint').textContent=at<=Date.now()?ru('Выберите время в будущем','Choose a future time'):prefs.lead&&at-prefs.lead*60000<=Date.now()?ru('Время сигнала уже прошло','Alert time has passed'):''
+ $('#save').disabled=!input.value.trim()||at-(prefs.lead||0)*60000<=Date.now()
  }
  let adaptive=false,page=0
  function near(){
@@ -990,14 +1002,18 @@ function edit(r){
  }
  if(r?.id){if(invite&&!access.remove)$('#erase').hidden=true;$('#erase').onclick=()=>remove(r,'tasks')}
  $('#save').onclick=()=>{
- if(!input.value.trim()||at<=Date.now())return refresh()
- const duplicate=db.tasks.find(x=>!x.done&&x.id!==r?.id&&x.at===at&&norm(x.name)===norm(parsed?.name||input.value))
+ if($('#save').disabled||!input.value.trim())return refresh()
+ const duplicate=db.tasks.find(x=>!x.done&&x.id!==r?.id&&x.at===(prefs.todo?0:at)&&norm(x.name)===norm(parsed?.name||input.value))
  if(duplicate){$('#hint').textContent=ru('Уже есть на это время','Already scheduled at this time');return}
  const entry=db.tasks.find(x=>x.id===r?.id)||{id:crypto.randomUUID()}
- Object.assign(entry,{assignee:cycle.who(),repeat:cycle.get()?{...cycle.get(),anchor:new Date(at).getDate()}:null,priority:taskLevel,at,range,name:(parsed?.name||input.value.trim()),done:0,fired:false})
+ Object.assign(entry,{assignee:cycle.who(),repeat:cycle.get()?{...cycle.get(),anchor:new Date(at).getDate()}:null,priority:taskLevel,at:prefs.todo?0:at,range:!prefs.todo&&range,name:(parsed?.name||speechSignal(input.value).name||input.value.trim()),done:0,fired:false})
+ delete entry.todo;delete entry.lead;delete entry.signal
+ if(prefs.todo)entry.todo=true
+ else{if(prefs.signal!=='ring')entry.signal=prefs.signal;if(prefs.lead&&prefs.signal!=='off')entry.lead=prefs.lead}
+ localStorage.removeItem('alarm:'+entry.id)
  if(!db.tasks.includes(entry))db.tasks.push(entry)
  dialog.close();commit()
- toast(when(entry))
+ toast(entry.todo?ru('Сохранено','Saved'):when(entry))
  }
 }
 $('#create').onclick=()=>localMode.has('reminder')?reviewPlan([seed('reminder')]):edit()
@@ -1033,7 +1049,7 @@ function alarmActions(){
  const r=queue[0],test=r.id==='test',privateItem=r.isPrivate||personal.tasks.includes(r)
  const current=()=>((privateItem?personal:db).tasks.find(x=>x.id===r.id))
  const done=!test&&!r.occurrence&&(!invite||privateItem||canFinish)
- const shopping=!test&&access.scope!=='tasks'&&/покуп|купи|магазин|shopping|buy|grocery/i.test(r.name)
+ const shopping=!test&&access.scope!=='tasks'&&((privateItem?personal:db).goods.some(g=>g.parent===r.id&&!g.done)||/покуп|купи|магазин|shopping|buy|grocery/i.test(r.name))
  const canAssign=!test&&family&&!privateItem&&!invite&&eligible(false).length
  const next=()=>{const rest=queue.slice(1);stopAlarm();for(const item of rest)ring(item,true)}
  alarm.innerHTML='<div class="alertSymbol">'+icon(shopping?'bag':'bell')+'</div><small>'+escapeHTML(alarmDetails(r))+'</small><h2>'+escapeHTML(r.name)+'</h2><p>'+escapeHTML(queue.length>1?ru('Ещё · ','More · ')+(queue.length-1):test?ru('Проверка сигнала','Test alert'):r.occurrence?ru('Следующий повтор · ','Next · ')+when(r):'')+'</p>'+
@@ -1043,16 +1059,13 @@ function alarmActions(){
  (canAssign?actionButton('passAlert',ru('Передать','Assign')):'')+
  actionButton('silence',ru('Остановить','Stop'),test||!shopping&&!done?'primary':'plain')
  $('#silence').onclick=next
- if(done)$('#finishAlert').onclick=()=>{const x=current();if(x&&!x.done){x.done=Date.now();commit()}next()}
+ if(done)$('#finishAlert').onclick=()=>{const x=current();if(x&&!x.done){if(x.repeat){x.at=nextTime(x.at,x.repeat);x.fired=false}else x.done=Date.now();commit()}next()}
  if(shopping)$('#goShopping').onclick=()=>{next();if(dialog.open)dialog.close();if(family)setSection('good',privateItem?2:0);location.hash='goods';render()}
  if(canAssign)$('#passAlert').onclick=()=>{const x=current();next();if(x)assignmentMenu(x,false)}
  if(!test)$('#snooze').onclick=()=>{
  const x=current()
- if(r.occurrence||family&&!privateItem){
- const dest=family?personal:db
- dest.tasks.push({name:r.name,id:crypto.randomUUID(),at:later(10),priority:r.priority||0,done:0})
- }else if(x){x.at=later(10);x.fired=false;x.range=false}
- commit();next()
+ if(x)localStorage.setItem('snooze:'+x.id,JSON.stringify({at:x.at,until:later(10),occurrence:!!r.occurrence}))
+ next()
  }
 }
 async function ring(r,resuming=false){
@@ -1060,7 +1073,7 @@ async function ring(r,resuming=false){
  queue.push(r)
  if(audio?.state==='suspended')audio.resume().catch(()=>{})
  const seconds=({short:3,long:30,loop:0})[db.duration]??0
- if(audio&&db.sound!=='silent'&&!source){
+ if(audio&&signalMode(queue[0])==='ring'&&db.sound!=='silent'&&!source){
  source=audio.createBufferSource();source.buffer=pulse(audio);source.loop=true;source.connect(audio.destination);source.start()
  }
  alarmActions()
@@ -1069,39 +1082,49 @@ async function ring(r,resuming=false){
  if(seconds||!source)timer=setTimeout(stopAlarm,source?seconds*1000:6000)
  if(!resuming&&r.id!=='test'&&permitted()&&navigator.serviceWorker)try{
  const sw=await navigator.serviceWorker.getRegistration('./')
- if(sw?.active)await sw.showNotification(r.name,{body:'Remiby · '+alarmDetails(r),tag:r.id,icon:'192.png',silent:db.sound==='silent'||audio?.state==='running'})
+ if(sw?.active)await sw.showNotification(r.name,{body:'Remiby · '+alarmDetails(r),tag:r.id,icon:'192.png',silent:signalMode(r)==='quiet'||db.sound==='silent'||audio?.state==='running'})
  }catch{}
 }
 function alertForMe(r){
  return !family||!r.assignee||r.assignee===selfId||(!invite&&!eligible(false).some(m=>m.id===r.assignee))
 }
 function tick(){
+ if(!db.muted)for(const r of (family?[...db.tasks,...personal.tasks]:db.tasks)){
+ const key='snooze:'+r.id
+ const cached=localStorage.getItem(key)
+ if(!cached)continue
+ const delay=JSON.parse(cached)
+ if(r.done||signalMode(r)==='off'||(r.at!==delay.at&&r.last!==delay.at)||family&&!personal.tasks.includes(r)&&!alertForMe(r)){localStorage.removeItem(key);continue}
+ if(delay.until<=Date.now()){localStorage.removeItem(key);ring({...r,isPrivate:family&&personal.tasks.includes(r),occurrence:delay.occurrence||r.last===delay.at})}
+ }
  if(family){
  let changed=false
  for(const r of [...personal.tasks,...personal.goods]){
  if(r.done&&r.repeat&&r.next&&r.next<=Date.now()){r.done=0;changed=true}
- if(r.todo||!r.at||r.done||r.fired||r.at>Date.now()||db.muted)continue
+ if(r.todo||!r.at||r.done)continue
+ if(r.repeat&&r.at<=Date.now()&&(r.fired||signalMode(r)==='off'||db.muted)){r.at=nextTime(r.at,r.repeat);r.fired=false;changed=true;continue}
+ if(r.fired||alertTime(r)>Date.now()||db.muted)continue
  r.fired=true;changed=true
- if(r.repeat){r.at=nextTime(r.at,r.repeat);r.fired=false;ring({...r,occurrence:true,isPrivate:true})}else ring(r)
+ ring({...r,isPrivate:true})
  }
  if(changed)commit()
  }
  if(family&&!connected)return
  let changed=false
  if(!invite)for(const g of [...db.goods,...db.tasks.filter(x=>x.todo)])if(g.done&&g.repeat&&g.next&&g.next<=Date.now()){g.done=0;g.added=Date.now();changed=true}
- if(!invite)for(const r of db.tasks)if(!r.todo&&!r.done&&r.repeat&&r.at<=Date.now()){
+ if(!invite)for(const r of db.tasks)if(!r.todo&&!r.done&&r.at&&r.repeat&&r.at<=Date.now()){
  const last=r.at
  r.at=nextTime(last,r.repeat);r.last=last;r.fired=false;changed=true
  }
  if(changed)commit()
  for(const r of db.tasks)if(!r.todo&&alertForMe(r)&&r.repeat&&r.last&&!r.done&&localStorage.getItem('repeat:'+r.id)!==String(r.last)){
  localStorage.setItem('repeat:'+r.id,String(r.last))
- if(!db.muted&&Date.now()-r.last<86400000&&localStorage.getItem('alarm:'+r.id)!==String(r.last))ring({...r,occurrence:true})
+ if(signalMode(r)!=='off'&&!db.muted&&Date.now()-r.last<86400000&&localStorage.getItem('alarm:'+r.id)!==String(r.last))ring({...r,occurrence:true})
  }
  if(db.muted)return
- const due=db.tasks.filter(r=>!r.todo&&alertForMe(r)&&!r.done&&!r.fired&&r.at<=Date.now())
+ const due=db.tasks.filter(r=>!r.todo&&alertForMe(r)&&!r.done&&!r.fired&&alertTime(r)<=Date.now())
  if(!due.length)return
- for(const r of due){r.fired=true;if(family)localStorage.setItem('alarm:'+r.id,String(r.at))}
+ for(const r of due){r.fired=true;if(family||r.repeat)localStorage.setItem('alarm:'+r.id,String(r.at))}
  commit();for(const r of due)ring(r)
 }
 function settings(){

@@ -18,7 +18,7 @@ function clean(rows:any[],tasks:boolean){
  const repeat=rule&&['day','week','month','year'].includes(rule.unit)&&Number.isInteger(rule.n)&&rule.n>0&&rule.n<=999?{unit:rule.unit,n:rule.n,anchor:Number.isInteger(rule.anchor)&&rule.anchor>0&&rule.anchor<=31?rule.anchor:undefined}:null
  const common={author:'',assignee:'',repeat,last:Number(r.last)||0,next:Number(r.next)||0,id:r.id,name:r.name,done:Number(r.done)||0,priority:[1,2,3].includes(r.priority)?r.priority:0}
  if(tasks&&!Number.isSafeInteger(r.at))throw Error()
- return tasks?{...common,at:r.at,...(r.todo?{todo:true}:{}),range:!!r.range,...(r.event?{event:true}:{}),...(r.week?{week:true}:{}),...(Number.isInteger(r.minutes)&&r.minutes>0&&r.minutes<=720?{minutes:r.minutes}:{})}:{...common,...(typeof r.parent==='string'&&/^[a-f0-9-]{36}$/.test(r.parent)?{parent:r.parent}:{}),...(typeof r.qty==="string"&&r.qty?{qty:r.qty.slice(0,60)}:{}),added:Number(r.added)||0,used:Number(r.used)||1}
+ return tasks?{...common,at:r.at,...(!r.todo&&['off','quiet'].includes(r.signal)?{signal:r.signal}:{}),...(!r.todo&&r.signal!=='off'&&[5,10,15,30,60,120,1440].includes(r.lead)?{lead:r.lead}:{}),...(r.todo?{todo:true}:{}),range:!!r.range,...(r.event?{event:true}:{}),...(r.week?{week:true}:{}),...(Number.isInteger(r.minutes)&&r.minutes>0&&r.minutes<=720?{minutes:r.minutes}:{})}:{...common,...(typeof r.parent==='string'&&/^[a-f0-9-]{36}$/.test(r.parent)?{parent:r.parent}:{}),...(typeof r.qty==="string"&&r.qty?{qty:r.qty.slice(0,60)}:{}),added:Number(r.added)||0,used:Number(r.used)||1}
  })
 }
 async function POST(req:Request){
