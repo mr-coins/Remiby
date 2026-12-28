@@ -1,16 +1,70 @@
-const key='remiby-v1', assets=['./','./index.html','./planner.js','./app.js','./style.css','./app.webmanifest','./192.png','./512.png']
-self.oninstall=e=>e.waitUntil(caches.open(key).then(c=>c.addAll(assets)).then(()=>self.skipWaiting()))
-self.onactivate=e=>e.waitUntil(self.clients.claim())
-self.onfetch=e=>{
- const u=new URL(e.request.url)
- if(e.request.method!=='GET'||!assets.some(p=>new URL(p,self.registration.scope).pathname===u.pathname)||u.origin!==location.origin)return
- e.respondWith((async()=>{
- const cache=await caches.open(key)
- try{const response=await fetch(e.request,{cache:'no-cache'});if(response.ok)await cache.put(u.pathname,response.clone());return response}
- catch{return await cache.match(u.pathname)||Response.error()}
- })())
-}
-self.onnotificationclick=e=>{
- e.notification.close()
- e.waitUntil(self.clients.matchAll({type:'window'}).then(list=>list.find(c=>c.url.startsWith(self.registration.scope))?.focus()||self.clients.openWindow(self.registration.scope)))
+// Cache the app shell only. Invitations, API responses and OAuth parameters are never cache keys.
+const key = 'remiby-v26'
+const root = self.registration.scope
+const scripts = ['core', 'groceries', 'cloud', 'planner', 'sharing', 'app']
+const assets = [
+  './',
+  './app.webmanifest',
+  './192.png',
+  './512.png',
+  './style.css?v=26',
+  ...scripts.map(name => './' + name + '.js?v=26')
+]
+if (new URL(root).pathname === '/') assets.push('./family')
+const shell = new Map(assets.map(path => [new URL(path, root).pathname, new URL(path, root).href]))
+shell.set(new URL('index.html', root).pathname, root)
+self.addEventListener('install', e =>
+  e.waitUntil(
+    (async () => {
+      const cache = await caches.open(key)
+      await cache.addAll(assets.map(url => new Request(new URL(url, root), { cache: 'reload' })))
+      await self.skipWaiting()
+    })()
+  )
+)
+self.addEventListener('activate', e =>
+  e.waitUntil(
+    (async () => {
+      await Promise.all(
+        (await caches.keys())
+          .filter(name => /^remiby-v\d+$/.test(name) && name !== key)
+          .map(name => caches.delete(name))
+      )
+      await self.clients.claim()
+    })()
+  )
+)
+self.addEventListener('fetch', e => {
+  const url = new URL(e.request.url)
+  const canonical = shell.get(url.pathname)
+  if (e.request.method !== 'GET' || url.origin !== location.origin || !canonical) return
+  e.respondWith(
+    (async () => {
+      const cache = await caches.open(key)
+      const cached = await cache.match(canonical)
+      if (cached && url.search === '?v=26' && new URL(canonical).search === url.search) return cached
+      try {
+        const response = await fetch(e.request, { cache: 'no-cache' })
+        if (!response.ok && response.status >= 500 && cached) return cached
+        return response
+      } catch {
+        return cached || Response.error()
+      }
+    })()
+  )
+})
+self.onnotificationclick = e => {
+  e.notification.close()
+  e.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: 'window' })
+      const client = windows.find(w => w.url.startsWith(root))
+      if (client) {
+        await client.focus()
+        client.postMessage({ type: 'open-reminder', id: e.notification.tag })
+        return
+      }
+      await self.clients.openWindow(new URL('./#tasks', root).href)
+    })()
+  )
 }

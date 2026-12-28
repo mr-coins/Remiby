@@ -1,0 +1,59 @@
+// Run with node --test checks.mjs. No phone, account or remote AI calls required.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import vm from 'node:vm'
+import { readFileSync } from 'node:fs'
+const read = file => readFileSync(new URL(file, import.meta.url), 'utf8')
+const scripts = Array.from(read('index.html').matchAll(/<script src="([a-z-]+\.js)\?v=\d+"/g), m => m[1])
+const source = scripts.map(read).join('\n')
+const app = read('app.js')
+function extract(first, last) {
+  const i = app.indexOf('function ' + first + '('),
+    j = app.indexOf('function ' + last + '(', i)
+  assert.ok(i >= 0 && j > i)
+  return app.slice(i, j)
+}
+const model =
+  ['core.js', 'groceries.js', 'cloud.js', 'planner.js'].map(read).join('\n') +
+  '\n' +
+  extract('alertForMe', 'settings')
+function run(body) {
+  const ctx = {
+    db: { tasks: [], goods: [] },
+    family: false,
+    invite: null,
+    localMode: new Set(),
+    crypto: globalThis.crypto,
+    ru: a => a,
+    assert,
+    console,
+    en: false,
+    faceNames: () => [],
+    toast() {}
+  }
+  return vm.runInNewContext(model + '\n' + body, ctx, { timeout: 2500 })
+}
+test('All browser scripts parse together', () => {
+  new vm.Script(source)
+  for (const script of scripts) assert.ok(read('sw.js').includes("'" + script.split('.')[0] + "'"))
+})
+test('Shopping quantities and aisle lookup', () =>
+  run(
+    "const items=parseGoods('купить молоко, 2 кг риса; хлеб и яйца');assert.equal(items.length,4);assert.equal(items[1].qty,'2 кг');assert.equal(foodInfo('Молоко')[4],0);assert.equal(foodInfo('Лобстер')[4],2);assert.equal(foodInfo('Хлеб')[4],3)"
+  ))
+test('Month ends, weekday and invalid period', () =>
+  run(
+    "const jan=+new Date(2032,0,31,8);const rule={n:1,unit:'month',anchor:31};const feb=nextTime(jan,rule,jan);assert.equal(new Date(feb).getDate(),29);assert.equal(new Date(nextTime(feb,rule,feb)).getDate(),31);assert.throws(()=>nextTime(jan,{n:0,unit:'day'})); const weekly=extractRepeat('каждую среду в 14:00 бассейн');assert.equal(weekly.rule.unit,'week');const parsed=parseTime(weekly.text);assert.equal(new Date(parsed.at).getDay(),3);assert.equal(clock(parsed.at),'14:00')"
+  ))
+test('Merge keeps independent edits and explicit removals', () =>
+  run(
+    "const old={id:'a',name:'item',lead:10};const [next]=mergeRows([old],[{id:'a',name:'item'}],[{...old,priority:2}]);assert.equal(next.priority,2);assert.equal(next.lead,undefined);assert.equal(mergeRows([old],[],[old]).length,0)"
+  ))
+test('Alert modes, timing and snooze do not change the event', () =>
+  run(
+    "let sent=[],mem=new Map(),localStorage={getItem:k=>mem.get(k),setItem:(k,v)=>mem.set(k,v),removeItem:k=>mem.delete(k)},ring=r=>sent.push(r.id),commit=()=>{};db.tasks=[{id:1,at:Date.now()+720000,lead:15},{id:2,at:Date.now()-20,signal:'off'},{id:3,todo:true,at:0},{id:4,at:Date.now()-10,signal:'quiet'}];tick();tick();assert.equal(sent.join(','),'1,4');const start=db.tasks[0].at;localStorage.setItem('snooze:1',JSON.stringify({at:start,until:Date.now()-2}));tick();tick();assert.equal(sent.join(','),'1,4,1');assert.equal(db.tasks[0].at,start)"
+  ))
+test('Local and AI planner constraints', () =>
+  run(
+    "assert.equal(detectOp('мне надо купить молоко')?.op,undefined);assert.equal(detectOp('молоко не надо').op,'remove');assert.equal(speechSignal('завтра без звука за 15 минут').lead,15);const plan=normalizeAI([{kind:'event',id:'a',group:'g',name:'Meeting',at:stamp(+date(1,10)),minutes:45},{kind:'good',name:'Pens',group:'g'},{kind:'reminder',name:'Call',at:stamp(+date(1,10)),after:'a'}],'Meeting then call');assert.equal(plan[1].parent,plan[0].uid);assert.equal(clock(plan[2].at),'10:45');assert.equal(modelPlan([{kind:'todo',name:'task',priority:3}])[0].priority,0)"
+  ))

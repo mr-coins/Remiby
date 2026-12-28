@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#f3f4f6"><title>Remiby</title>
+<meta name="referrer" content="strict-origin-when-cross-origin"><meta name="theme-color" content="#f3f4f6"><title>Remiby</title>
 <link rel="manifest" href="app.webmanifest"><link rel="icon" href="192.png"><link rel="apple-touch-icon" href="192.png">
 <script>
 function displayTheme(night){
@@ -10,15 +10,19 @@ function displayTheme(night){
 displayTheme(localStorage.getItem('remiby.theme')==='night')
 addEventListener('storage',e=>{if(e.key==='remiby.theme'){displayTheme(e.newValue==='night');const toggle=document.querySelector('#nightMode');if(toggle)toggle.checked=e.newValue==='night'}})
 </script>
-<link rel="stylesheet" href="style.css?v=25">
+<link rel="stylesheet" href="style.css?v=26">
 <body><main>
-<div class="fixedTop"><header><img src="192.png" width="38" height="38" alt=""><h1 id="today"></h1><button id="settings"></button></header>
+<div class="fixedTop"><header><button hidden id="back"></button><img src="192.png" width="38" height="38" alt=""><h1 id="today"></h1><button id="find" aria-controls="findBar" aria-expanded="false"></button><button id="settings"></button></header>
 
-<button hidden id="back"></button></div><div class="columns">
+<div id="findBar" hidden><input type="search" autocomplete="off" enterkeyhint="search" id="query"><button id="closeFind">×</button></div></div><div class="columns">
 <section><h2 id="rt"></h2><div id="reminders"></div></section>
 
-<section><h2 id="st"></h2><form id="add"><input id="product" autocomplete="off" enterkeyhint="done"><button class="plus"></button></form><div id="suggest"></div><div id="shopping"></div></section>
+<section><h2 id="st"></h2><div id="shopping"></div></section>
 </div><nav class="intro" aria-label="Remiby"><button id="create"></button><button id="buyNow"></button><button class="primary" id="plan"></button></nav></main>
 <dialog><div class="heading"><h2 id="modalTitle"></h2><button id="closeModal" aria-label="Закрыть" autofocus>×</button></div><div id="content"></div></dialog>
 <div id="notice" role="status" hidden></div>
-<script src="planner.js?v=25"></script><script src="app.js?v=25"></script></body></html>
+<script src="core.js?v=26"></script>
+<script src="groceries.js?v=26"></script>
+<script src="cloud.js?v=26"></script>
+<script src="planner.js?v=26"></script>
+<script src="sharing.js?v=26"></script><script src="app.js?v=26"></script></body></html>
