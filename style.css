@@ -455,3 +455,11 @@ main>.intro:is(nav) button#plan{white-space:nowrap;font-size:clamp(11px,3.25vw,1
 #content #share{margin:0;width:46px;min-width:46px}
 #content #share svg{width:21px;height:21px}
 
+.planExtras{display:flex;align-items:center;justify-content:center;margin-top:5px}
+#aiInfo{width:44px;min-height:44px;display:grid;place-items:center;color:#626876;background:none;padding:0}
+#aiInfo svg{width:19px;height:19px}
+.planExtras #offlinePlan{padding:8px;color:#505666;font-size:14px}
+.privacy[hidden]{display:none}
+.columns .empty{padding:4px 0}
+.columns .empty b{font-size:15px;font-weight:500;color:#616a76}
+@media(max-width:740px){.columns .empty{grid-template-columns:60px 1fr}.columns .empty svg{max-width:56px;height:44px}}

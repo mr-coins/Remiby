@@ -77,21 +77,22 @@ function modelPlan(items){
  })
 }
 function openPlan(value=''){
- modal(ru('AI-планировка','AI planning'),'<div class="composer"><textarea maxlength="5000" rows="6" id="thought" aria-label="'+ru('Ваши планы','Your plans')+'" placeholder="'+ru('Говори, что задумал. Я разложу всё по спискам.','Tell me your plans. I’ll sort them into lists.')+'"></textarea><button id="dictate">'+voiceGlyph+ru('Надиктовать','Dictate')+'</button></div><p id="planStatus" role="status"></p><button id="analyze" class="wide primary">'+planGlyph+ru('Разобрать план','Organize plan')+'</button><small class="privacy">'+ru('Текст обработает Cloudflare AI. Сначала вы увидите черновик.','Cloudflare AI processes the text. Review before saving.')+'</small><button class="wide plain" id="offlinePlan">'+ru('Разобрать на устройстве','Process on device')+'</button>')
+ modal(ru('AI-планировка','AI planning'),'<div class="composer"><textarea maxlength="5000" rows="6" id="thought" aria-label="'+ru('Ваши планы','Your plans')+'" placeholder="'+ru('Расскажи, что задумал…','Tell me your plans…')+'"></textarea><button id="dictate">'+voiceGlyph+ru('Надиктовать','Dictate')+'</button></div><p id="planStatus" role="status"></p><button id="analyze" class="wide primary">'+planGlyph+ru('Разобрать с AI','Plan with AI')+'</button><div class="planExtras"><button class="plain" id="offlinePlan">'+ru('На устройстве','On device')+'</button><button id="aiInfo" aria-expanded="false" aria-label="'+ru('Об обработке','About processing')+'">'+glyph('<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v.5"/>')+'</button></div><small class="privacy" hidden>'+ru('Cloudflare AI получит текст и время. Локальный разбор работает без отправки текста.','Cloudflare AI receives text and time. On-device analysis keeps text local.')+'</small>')
  const field=$('#thought'),mic=$('#dictate'),go=$('#analyze'),info=$('#planStatus'),offline=$('#offlinePlan')
+ $('#aiInfo').onclick=e=>{const info=$('.privacy');info.hidden=!info.hidden;e.currentTarget.setAttribute('aria-expanded',!info.hidden)}
  field.value=value
  let rec,active=false
  const toggle=()=>{go.disabled=offline.disabled=!field.value.trim()||active}
  field.oninput=toggle;toggle()
  const Speech=window.SpeechRecognition||window.webkitSpeechRecognition
- if(!Speech){mic.hidden=true;info.textContent=ru('Для диктовки используйте микрофон клавиатуры.','Use keyboard dictation.')}
+ if(!Speech){mic.hidden=true;info.textContent=ru('Используйте микрофон клавиатуры.','Use keyboard dictation.')}
  mic.onclick=()=>{
  if(active){rec.stop();return}
  const prefix=field.value.trim()
  rec=new Speech();rec.lang=locale();rec.continuous=true;rec.interimResults=true
  rec.onresult=e=>{field.value=[prefix,...Array.from(e.results,x=>x[0].transcript.trim())].filter(Boolean).join(' ');field.scrollTop=field.scrollHeight;toggle()}
  rec.onend=()=>{active=false;field.readOnly=false;mic.removeAttribute('aria-pressed');mic.innerHTML=voiceGlyph+ru('Продолжить','Continue');toggle()}
- rec.onerror=e=>{info.textContent=ru('Не удалось записать речь. Проверьте доступ к микрофону.','Check microphone permission.')}
+ rec.onerror=e=>{info.textContent=ru('Проверьте микрофон.','Check microphone permission.')}
  try{rec.start();active=true;field.readOnly=true;toggle();mic.setAttribute('aria-pressed','true');mic.textContent=ru('■ Завершить','■ Stop')}catch{rec.onend()}
  }
  const abort=new AbortController()
@@ -119,7 +120,7 @@ function reviewPlan(rows,existing=null,raw='',fallback=false){
  const editOnly=!!existing
  const esc=escapeHTML
  const choice=(value,label,selected)=>'<option value="'+esc(value)+'" '+(value===selected?'selected':'')+'>'+esc(label)+'</option>'
- modal(editOnly?ru('Изменить','Edit'):ru('Ваш план','Your plan'),'<div class="review">'+(fallback?'<p class="planHint">'+ru('ИИ недоступен. План разобран на устройстве, проверьте детали.','AI unavailable. Check the on-device draft.')+'</p>':'')+(raw?'<details><summary>'+ru('Исходный текст','Original text')+'</summary><p>'+esc(raw)+'</p><button id="rewrite">'+ru('Изменить текст','Edit text')+'</button></details>':'')+'<div id="drafts"></div>'+(!editOnly?'<button id="oneMore" class="plain">＋ '+ru('Ещё запись','Add item')+'</button>':'')+'</div><div class="planFoot"><small role="alert" id="issue"></small><button class="primary wide" id="keep"></button></div>')
+ modal(editOnly?ru('Изменить','Edit'):ru('Ваш план','Your plan'),'<div class="review">'+(fallback?'<p class="planHint">'+ru('Разобрано на устройстве','Processed locally')+'</p>':'')+(raw?'<details><summary>'+ru('Исходный текст','Original text')+'</summary><p>'+esc(raw)+'</p><button id="rewrite">'+ru('Изменить текст','Edit text')+'</button></details>':'')+'<div id="drafts"></div>'+(!editOnly?'<button id="oneMore" class="plain">＋ '+ru('Ещё запись','Add item')+'</button>':'')+'</div><div class="planFoot"><small role="alert" id="issue"></small><button class="primary wide" id="keep"></button></div>')
  let expanded=raw?null:rows[0]
  const host=$('#drafts'),save=$('#keep'),warn=$('#issue')
  if(raw)$('#rewrite').onclick=()=>openPlan(raw)
@@ -204,7 +205,7 @@ function reviewPlan(rows,existing=null,raw='',fallback=false){
  const c=r.choices[r.selected]
  if(!c||!c.source[c.key].includes(c.item)){if(!raw)return bad(ru('Выберите запись','Choose an item'));note(r.q||[(r.name||raw),r.qty].filter(Boolean).join(' '));continue}
  if(!permittedChange(c,r.op)){if(!raw)return bad(ru('Недостаточно прав','Permission required'));note(r.q||[(r.name||raw),r.qty].filter(Boolean).join(' '));continue}
- if(changes.some(v=>v.c.item===c.item)){if(!raw)return bad(ru('Два действия для одной записи. Оставьте одно.','Choose just one change per item.'));note(r.q||[(r.name||raw),r.qty].filter(Boolean).join(' '));continue}
+ if(changes.some(v=>v.c.item===c.item)){if(!raw)return bad(ru('Выберите одно действие.','Choose just one change per item.'));note(r.q||[(r.name||raw),r.qty].filter(Boolean).join(' '));continue}
  const entry=applyChange(r,c)
  if(entry&&(!entry.name||entry.name.length>12000)){if(!raw)return bad(ru('Проверьте название','Check title'));note(r.q||[(r.name||raw),r.qty].filter(Boolean).join(' '));continue}
  if(entry&&c.key==='tasks'&&!entry.todo&&!entry.done&&!(entry.at>Date.now())){if(!raw)return bad(ru('Выберите будущее время','Choose a future time'));note(r.q||[(r.name||raw),r.qty].filter(Boolean).join(' '));continue}
@@ -223,7 +224,7 @@ function reviewPlan(rows,existing=null,raw='',fallback=false){
  if(good)Object.assign(entry,{qty:r.qty.trim(),added:existing?.added||Date.now()-i,used:existing?.used||1})
  else Object.assign(entry,{at:timed?r.at:0,...(!timed?{todo:true}:{}),fired:false})
  const same=x=>x!==existing&&!x.done&&norm(x.name)===norm(entry.name)&&x.at===entry.at
- if(target[key].some(same)||pending.some(p=>p.target===target&&p.key===key&&same(p.entry))){if(raw)continue;if(!raw)return bad(ru('Уже есть. Уточните название или удалите повтор.','Duplicate. Rename or remove it.'));note(r.q||[(r.name||raw),r.qty].filter(Boolean).join(' '));continue}
+ if(target[key].some(same)||pending.some(p=>p.target===target&&p.key===key&&same(p.entry))){if(raw)continue;if(!raw)return bad(ru('Уже в списке','Duplicate. Rename or remove it.'));note(r.q||[(r.name||raw),r.qty].filter(Boolean).join(' '));continue}
  pending.push({target,key,entry,kind:r.kind})
  }
  const backups=[]
@@ -300,7 +301,7 @@ function opCard(row,card,drop,draw){
  '<select class="target" aria-label="'+ru('Выбрать запись','Choose item')+'"><option value="-1">'+ru('Выберите запись','Choose item')+'</option>'+row.choices.map((k,i)=>'<option value="'+i+'" '+(row.selected===i?'selected':'')+'>'+esc(scope(k)+kindTitle(k.kind)+' · '+k.item.name+(k.item.at?' · '+when(k.item):k.item.qty?' · '+k.item.qty:''))+'</option>').join('')+'</select>'
  card.querySelector('.discard').onclick=drop
  card.querySelector('.target').onchange=e=>{row.selected=Number(e.target.value);draw()}
- if(!c){card.insertAdjacentHTML('beforeend','<small>'+ru('Нет однозначного совпадения. Выберите запись или пропустите.','No unique match. Select a record or skip.')+'</small>');return}
+ if(!c){card.insertAdjacentHTML('beforeend','<small>'+ru('Нет совпадения','No unique match. Select a record or skip.')+'</small>');return}
  const old=c.item
  if(row.op==='edit'||row.op==='restore')card.insertAdjacentHTML('beforeend','<p class="was">'+ru('Было · ','Previously · ')+esc(old.name+(old.at?' · '+when(old):old.qty?' · '+old.qty:''))+'</p>')
  if(!permittedChange(c,row.op)){card.insertAdjacentHTML('beforeend','<small>'+ru('Недостаточно прав','Permission required')+'</small>');return}

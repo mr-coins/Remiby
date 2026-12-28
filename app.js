@@ -111,7 +111,7 @@ async function sync(rotate=false){
  else if(['401','403'].includes(e.message)){
  connected=false;db.tasks=[];db.goods=[];dirty=false;render();dialog.close()
  $('.columns').inert=true;$('.intro').inert=true
- setStatus(ru('Нет доступа. Войдите или запросите новую ссылку.','Access denied. Sign in or ask for a new link.'))
+ setStatus(ru('Нет доступа. Запросите ссылку.','Access denied. Sign in or ask for a new link.'))
  }else setStatus(ru('Нет синхронизации. Не закрывайте страницу.','Not synced. Keep the page open.'))
  }finally{busySync=false}
 }
@@ -133,7 +133,7 @@ function startFamily(){
  setStatus(ru('Подключение…','Connecting…'))
  let waiting=link&&!localStorage.getItem('remiby.member.'+link)
  if(waiting){
- modal(ru('Ваш профиль','Your profile'),'<div class="profileScroll"><p class="joinInfo">'+ru('Так вас увидят участники общего списка.','This is how others will see you.')+'</p>'+rolePanel()+'</div><div class="profileActions">'+actionButton('joinList',ru('Присоединиться','Join list'),'primary')+'</div>')
+ modal(ru('Ваш профиль','Your profile'),'<div class="profileScroll">'+rolePanel()+'</div><div class="profileActions">'+actionButton('joinList',ru('Присоединиться','Join list'),'primary')+'</div>')
  const selected=bindRoles()
  $('#joinList').onclick=()=>{joining=selected();waiting=false;dialog.close();sync()}
  dialog.addEventListener('close',()=>{if(waiting)location.replace('https://mr-coins.github.io/Remiby/')},{once:true})
@@ -248,10 +248,10 @@ function sharedShortcut(){
 }
 function personalFamily(){
  const known=localStorage.getItem('remiby.shared')==='yes'
- modal(ru('Участники и доступ','Members & access'),'<div class="setup"><div class="groupIcon">'+familyIcon+'</div><h3>'+ru('Один список для всех','One list for everyone')+'</h3><p>'+ru('Участники увидят ваши покупки, задачи и напоминания, включая выполненные. Новые записи добавляйте в общий список. Личный список останется отдельным.','Everyone will see your reminders and shopping, including completed items. Continue in the shared list. Your personal list stays separate.')+'</p></div>'+
+ modal(ru('Участники и доступ','Members & access'),'<div class="setup"><div class="groupIcon">'+familyIcon+'</div><p>'+ru('В общий список попадут и выполненные записи.','Completed items will also be shared.')+'</p></div>'+
  (known?actionButton('manage',ru('Участники и ссылка','Members and link'),'primary'):'')+
- actionButton('createFamily',known?ru('Добавить новые личные записи','Import new personal items'):ru('Создать общий список','Create shared list'),known?'':'primary')+
- (!known?actionButton('manage',ru('Открыть существующий список','Open existing list')):'')+'<small id="creationStatus"></small>')
+ actionButton('createFamily',known?ru('Перенести записи','Import new personal items'):ru('Создать общий список','Create shared list'),known?'':'primary')+
+ (!known?actionButton('manage',ru('Открыть список','Open existing list')):'')+'<small id="creationStatus"></small>')
  $('#manage').onclick=()=>location.href=familyOrigin+'/family#manage'
  $('#createFamily').onclick=()=>{
  if(transfer&&!transfer.closed){$('#creationStatus').textContent=ru('Уже открыто в другой вкладке','Already open in another tab');return}
@@ -273,11 +273,11 @@ async function updateGroup(op,details){
  members=out.members;code=out.code;roster=out.roster;$('.visibility').hidden=false;render()
  $('#shareMenu').textContent=ru('Участники и доступ','Members & access')+(members.length?' · '+members.length:'')
  familyMenu()
- }catch{alert(ru('Изменения не сохранились. Попробуйте ещё раз.','Could not save changes. Try again.'))}finally{content.inert=false}
+ }catch{alert(ru('Не сохранилось. Повторите.','Could not save changes. Try again.'))}finally{content.inert=false}
 }
 function memberCard(m){
  const flags=[['complete',ru('Отмечать выполненное','Mark complete')],['edit',ru('Редактировать записи','Edit items')],['remove',ru('Удалять записи','Delete items')]]
- modal(ru('Участник','Member'),'<div class="profileScroll profile"><small>'+escapeHTML(m.device||'')+(m.joined?' · '+ru('С нами с ','Joined ')+fmt(m.joined,{day:'numeric',month:'short',year:'numeric'}):'')+'</small>'+rolePanel()+'<details class="accessOptions"><summary>'+ru('Права доступа','Permissions')+'</summary><h3>'+ru('Что доступно','Visible lists')+'</h3><select id="scope">'+['both','goods','tasks'].map(k=>'<option value="'+k+'">'+scopeName(k)+'</option>').join('')+'</select><small>'+ru('Участник может читать и добавлять записи в выбранных списках.','Can view and add items in selected lists.')+'</small><div class="rights"><label>'+ru('Полный доступ к записям','Full item access')+'<input type="checkbox" id="allRights"></label>'+flags.map(([k,title])=>'<label>'+title+'<input type="checkbox" id="'+k+'"></label>').join('')+'</div><small id="rotation"></small>'+actionButton('disconnect',ru('Отключить участника','Remove member'),'danger')+'</details></div><div class="profileActions">'+actionButton('apply',ru('Сохранить','Save'),'primary')+'</div>')
+ modal(ru('Участник','Member'),'<div class="profileScroll profile"><small>'+escapeHTML(m.device||'')+(m.joined?' · '+ru('С нами с ','Joined ')+fmt(m.joined,{day:'numeric',month:'short',year:'numeric'}):'')+'</small>'+rolePanel()+'<details class="accessOptions"><summary>'+ru('Права доступа','Permissions')+'</summary><h3>'+ru('Что доступно','Visible lists')+'</h3><select id="scope">'+['both','goods','tasks'].map(k=>'<option value="'+k+'">'+scopeName(k)+'</option>').join('')+'</select><small>'+ru('Просмотр и добавление','View and add')+'</small><div class="rights"><label>'+ru('Полный доступ к записям','Full item access')+'<input type="checkbox" id="allRights"></label>'+flags.map(([k,title])=>'<label>'+title+'<input type="checkbox" id="'+k+'"></label>').join('')+'</div><small id="rotation"></small>'+actionButton('disconnect',ru('Отключить участника','Remove member'),'danger')+'</details></div><div class="profileActions">'+actionButton('apply',ru('Сохранить','Save'),'primary')+'</div>')
  const selected=bindRoles(m.avatar,m.name)
  $('#scope').value=m.scope
  $('#scope').onchange=()=>$('#rotation').textContent=$('#scope').value!==m.scope&&$('#scope').value!=='both'?ru('Ссылка для новых участников изменится. Подключённые останутся.','The invitation link will change. Existing members stay connected.'):''
@@ -313,7 +313,7 @@ function familyMenu(fresh=false){
  async function copy(){
  const status=$('#copied')
  try{await navigator.clipboard.writeText(url);status.textContent=ru('Ссылка скопирована','Link copied')}
- catch{status.textContent=ru('Нажмите «Копировать ссылку» или выделите ссылку вручную.','Tap Copy link or select the link manually.');$('#url')?.select()}
+ catch{status.textContent=ru('Скопируйте ссылку вручную.','Tap Copy link or select the link manually.');$('#url')?.select()}
  }
  $('#share').onclick=copy
  if(fresh===true){
@@ -513,7 +513,7 @@ function assignmentMenu(r,shop){
  const author=person(r.author)
  modal(ru('Участники','People'),'<h3 class="itemName">'+escapeHTML(r.name)+'</h3><small>'+ru('Автор','Requested by')+'</small><p>'+displayName(r.author)+'</p>'+
  (invite||r.done?'<small>'+ru('Отвечает','Assigned to')+'</small><p>'+(r.assignee?displayName(r.assignee):ru('Без назначения','Unassigned'))+'</p>':assigneeOptions(r,shop)+
- (!shop&&!r.todo?'<small>'+ru('После назначения сигнал прозвучит только у выбранного участника, если у него включены напоминания.','Only the assignee will receive the alert if enabled.')+'</small>':'')+actionButton('assignSave',ru('Сохранить','Save'),'primary'))+
+ (!shop&&!r.todo?'<small>'+ru('Сигнал получит ответственный.','Only the assignee gets the alert.')+'</small>':'')+actionButton('assignSave',ru('Сохранить','Save'),'primary'))+
  (!invite&&roster.includes(author)?actionButton('openPerson',ru('Карточка участника','Member profile')):''))
  if($('#assignSave'))$('#assignSave').onclick=()=>{r.assignee=$('#toPerson').value;dialog.close();commit()}
  if($('#openPerson'))$('#openPerson').onclick=()=>memberCard(members.find(m=>m.id===r.author))
@@ -557,7 +557,7 @@ function longKey(s){
  return [h.slice(0,8),h.slice(8,12),h.slice(12,16),h.slice(16,20),h.slice(20)].join('-')
 }
 function sharePanel(){
- return '<div class="inviteCard"><div class="linkBar"><input readonly id="url" aria-label="'+ru('Приглашение','Invitation')+'"><button id="share" aria-label="'+ru('Копировать ссылку','Copy link')+'">'+glyph('<rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5V4a2 2 0 0 0-2-2H5a3 3 0 0 0-3 3v8a2 2 0 0 0 2 2h1"/>')+'</button></div><small id="copied" role="status"></small><div class="networks"><button id="telegram" aria-label="Telegram"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="#249fd8"/><path fill="white" d="M5 11.6 18.4 6q1-.3.7 1l-2 11q-.2 1-1.4.4l-5-3.7q-.5-.4.1-1l5-4.8q.4-.5-.2-.2l-6.7 4.5q-.6.4-1.3.2l-2.7-.9q-1-.4.1-.9"/></svg>Telegram</button><button id="whatsapp" aria-label="WhatsApp"><svg viewBox="0 0 24 24"><path fill="#21b967" d="M2 22l1.5-5A10.6 10.6 0 1 1 7 20.8Z"/><path fill="white" d="M7 6q1-.8 2 .2l1.4 3q.2.6-1.2 1.9 1.5 3 4.3 3.8l1.4-1.6q.3-.4 1-.1l2.6 1.4q.5 2.6-2.9 3.4Q8 16.7 5.9 9.8 5.4 7.5 7 6"/></svg>WhatsApp</button><button id="sendOther">'+glyph('<path d="M12 15V2m-5 5 5-5 5 5M5 10H3v11h18V10h-2"/>')+ru('Ещё','More')+'</button><button id="linkHelp" aria-label="'+ru('О доступе','About access')+'" aria-expanded="false">'+glyph('<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v.5"/>')+'</button></div><p id="linkPolicy" hidden>'+ru('По ссылке можно видеть общие записи и добавлять новые. Права меняются в карточке участника. Пересланная ссылка тоже работает.','Anyone with the link can view and add shared items. Manage permissions per member. Forwarded links also work.')+'</p></div>'
+ return '<div class="inviteCard"><div class="linkBar"><input readonly id="url" aria-label="'+ru('Приглашение','Invitation')+'"><button id="share" aria-label="'+ru('Копировать ссылку','Copy link')+'">'+glyph('<rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5V4a2 2 0 0 0-2-2H5a3 3 0 0 0-3 3v8a2 2 0 0 0 2 2h1"/>')+'</button></div><small id="copied" role="status"></small><div class="networks"><button id="telegram" aria-label="Telegram"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="#249fd8"/><path fill="white" d="M5 11.6 18.4 6q1-.3.7 1l-2 11q-.2 1-1.4.4l-5-3.7q-.5-.4.1-1l5-4.8q.4-.5-.2-.2l-6.7 4.5q-.6.4-1.3.2l-2.7-.9q-1-.4.1-.9"/></svg>Telegram</button><button id="whatsapp" aria-label="WhatsApp"><svg viewBox="0 0 24 24"><path fill="#21b967" d="M2 22l1.5-5A10.6 10.6 0 1 1 7 20.8Z"/><path fill="white" d="M7 6q1-.8 2 .2l1.4 3q.2.6-1.2 1.9 1.5 3 4.3 3.8l1.4-1.6q.3-.4 1-.1l2.6 1.4q.5 2.6-2.9 3.4Q8 16.7 5.9 9.8 5.4 7.5 7 6"/></svg>WhatsApp</button><button id="sendOther">'+glyph('<path d="M12 15V2m-5 5 5-5 5 5M5 10H3v11h18V10h-2"/>')+ru('Ещё','More')+'</button><button id="linkHelp" aria-label="'+ru('О доступе','About access')+'" aria-expanded="false">'+glyph('<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v.5"/>')+'</button></div><p id="linkPolicy" hidden>'+ru('Любой со ссылкой видит общие записи и может добавлять свои.','Anyone with the link can view and add shared items.')+'</p></div>'
 }
 function wireShare(url){
  const encoded=encodeURIComponent(url)
@@ -612,16 +612,16 @@ function render(){
  title.lastChild.onclick=()=>scopeMenu(kind)
  }
  const row=r=>`<div class="row" data-id="${r.id}"><button data-check ${guest&&(!canFinish||r.done&&!access.edit)?'disabled':''} aria-label="${r.done?ru('Вернуть','Restore'):ru('Отметить','Complete')} ${escapeHTML(r.name)}">${r.done?'✓':'<i class="circle"></i>'}</button>${shop?'<span class="food">'+food(r.name)+'</span>':''}<button class="item" ${guest&&(!access.edit&&!access.remove||r.done)?'disabled':''}>${escapeHTML(r.name)}${shop||todo?(shop&&r.qty?'<small>'+escapeHTML(r.qty)+'</small>':''):'<small class="'+(!r.done&&r.at<Date.now()?'late':'')+'">'+timeIcon(r.at)+when(r)+'</small>'}${r.repeat?'<small>↻ '+repeatText(r.repeat)+'</small>':''}</button>${priv?'':peopleButtons(r,shop)}${guest&&!access.edit?'':r.done&&guest&&!canFinish?'':r.done?'<button class="again" aria-label="'+ru('Повторить','Repeat')+'"><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 4 9l5 5M4 9h10a5 5 0 0 1 0 10h-3"/></svg></button>':fire(r.priority,r.id,r.name)}</div>`
- const empty=todo?ru('Пока нет задач','No tasks yet'):shop?ru('Список пуст','Your list is empty'):ru('Всё спокойно','All clear')
+ const empty=todo?ru('Задач нет','No tasks yet'):shop?ru('Список пуст','Your list is empty'):ru('Всё спокойно','All clear')
  if(shop&&!priv&&location.hash==='#frequent'){
  const all=frequencies()
  $('#st').innerHTML='<button>'+icon('frequent')+ru('Мои покупки','My staples')+'</button>'
- holder.innerHTML=all.length?all.map(g=>'<button class="favorite" data-buy="'+escapeHTML(g.name)+'" '+(g.active?'disabled':'')+'><span class="food">'+food(g.name)+'</span><span>'+escapeHTML(g.name)+'</span><i>'+(g.active?'✓':'+')+'</i></button>').join(''):'<div class="empty">'+ru('Здесь появятся ваши покупки','Your purchases will appear here')+'</div>'
+ holder.innerHTML=all.length?all.map(g=>'<button class="favorite" data-buy="'+escapeHTML(g.name)+'" '+(g.active?'disabled':'')+'><span class="food">'+food(g.name)+'</span><span>'+escapeHTML(g.name)+'</span><i>'+(g.active?'✓':'+')+'</i></button>').join(''):'<div class="empty">'+ru('Пока пусто','No purchases yet')+'</div>'
  holder.onclick=e=>{const b=e.target.closest('[data-buy]');if(b&&!b.disabled)buy(b.dataset.buy)}
  continue
  }
  const shown=shop||location.hash==='#'+list?active:active.slice(0,5)
- holder.innerHTML=(active.length?shown.map(row).join(''):`<div class="empty">${todo?todoGlyph:drawing(shop)}<div><b>${empty}</b><small>${todo?ru('Дела без срока','Things without a deadline'):shop?ru('Отмечайте покупки прямо в магазине.','Check things off as you shop.'):ru('Здесь появятся ближайшие дела.','Upcoming reminders will appear here.')}</small></div></div>`)+(shown.length<active.length?'<button class="more" data-list="'+list+'">'+ru('Ещё','More')+' '+(active.length-shown.length)+' ›</button>':'')+(done.length?'<details '+(opened?'open':'')+'><summary>'+(shop?ru('Куплено','Bought'):ru('Выполнено','Completed'))+' · '+done.length+'</summary>'+done.map(row).join('')+'</details>':'')
+ holder.innerHTML=(active.length?shown.map(row).join(''):`<div class="empty">${todo?todoGlyph:drawing(shop)}<div><b>${empty}</b></div></div>`)+(shown.length<active.length?'<button class="more" data-list="'+list+'">'+ru('Ещё','More')+' '+(active.length-shown.length)+' ›</button>':'')+(done.length?'<details '+(opened?'open':'')+'><summary>'+(shop?ru('Куплено','Bought'):ru('Выполнено','Completed'))+' · '+done.length+'</summary>'+done.map(row).join('')+'</details>':'')
  if(shop&&!priv){
  const button=document.createElement('button')
  button.className='favoritesLink'
@@ -887,7 +887,7 @@ function edit(r){
  const Recognizer=window.SpeechRecognition||window.webkitSpeechRecognition
  mic.onclick=()=>{
  if(rec){rec.stop();return}
- const fallback=()=>{status.textContent=ru('Голосовой ввод недоступен. Используйте микрофон клавиатуры.','Use the microphone on your keyboard.');input.focus()}
+ const fallback=()=>{status.textContent=ru('Используйте микрофон клавиатуры.','Use the microphone on your keyboard.');input.focus()}
  if(!Recognizer)return fallback()
  try{
  rec=new Recognizer();rec.lang=locale()
@@ -1118,10 +1118,10 @@ function settings(){
  $('#permission').hidden=permitted()||!window.Notification
  $('#permission').onclick=async()=>{
  try{if(window.Notification&&await Notification.requestPermission()==='granted')return settings()}catch{}
- $('#status').textContent=ru('Проверьте разрешения сайта в браузере или установите приложение.','Check site permissions or install the app.')
+ $('#status').textContent=ru('Проверьте разрешения браузера.','Check site permissions or install the app.')
  }
  $('#test').onclick=()=>{ring({id:'test',name:ru('Проверка напоминания','Test reminder')});$('#status').textContent=ru('Тестовый сигнал · ','Test alert · ')+clock(Date.now())}
- $('#install').onclick=async()=>{if(install){await install.prompt();install=null}else $('#help').textContent=ru('В меню браузера выберите «Добавить на главный экран».','Choose Add to Home Screen in your browser menu.')}
+ $('#install').onclick=async()=>{if(install){await install.prompt();install=null}else $('#help').textContent=ru('Меню → На главный экран','Choose Add to Home Screen in your browser menu.')}
 }
 $('#settings').onclick=settings
 window.onstorage=e=>{if(family&&e.key==='remiby.1'&&e.newValue){personal=JSON.parse(e.newValue);privateSnapshot=JSON.stringify(personal);render()}if(!family&&e.key===dbKey){db=read();en=db.lang==='en';render()}}
