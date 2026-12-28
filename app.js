@@ -298,21 +298,14 @@ function familyMenu(fresh=false){
  const title=ru('Участники и доступ','Members & access')
  let body=''
  if(host){
- body=sharePanel()+'<h3>'+ru('Участники','Members')+' · '+members.length+'</h3>'+
- (members.length?members.map((m,i)=>'<button class="person" data-member="'+i+'"><span>'+portrait(m.avatar)+'</span><span>'+escapeHTML(m.name)+'<small>'+scopeName(m.scope)+'</small></span><i>›</i></button>').join(''):'<p class="noPeople">'+ru('Здесь появятся те, кто откроет ссылку.','People appear here when they open the link.')+'</p>')+
- '<details><summary>'+ru('Управление списком','List settings')+'</summary>'+actionButton('rotate',ru('Заменить ссылку','Replace link'))+(registered?actionButton('logout',ru('Выйти','Sign out')):'<small>'+ru('Доступ владельца хранится в этом браузере.','Owner access is saved in this browser.')+'</small>'+actionButton('account',ru('Аккаунт по желанию','Optional account')))+'</details>'
+ body=sharePanel()+(members.length?'<h3>'+ru('Участники','Members')+' · '+members.length+'</h3>':'')+
+ (members.length?members.map((m,i)=>'<button class="person" data-member="'+i+'"><span>'+portrait(m.avatar)+'</span><span>'+escapeHTML(m.name)+'<small>'+scopeName(m.scope)+'</small></span><i>›</i></button>').join(''):'')
  }else if(invite&&connected){
  body='<h3>'+escapeHTML(label||title)+'</h3><p>'+scopeName(access.scope)+'</p><small>'+[ru('Чтение и добавление','View and add'),access.complete&&ru('Выполнение','Complete'),access.edit&&ru('Правка','Edit'),access.remove&&ru('Удаление','Delete')].filter(Boolean).join(' · ')+'</small>'
  }else body='<p>'+ru('Проверьте подключение или запросите новую ссылку.','Check the connection or request a new link.')+'</p>'
- modal(title,body+actionButton('personal',ru('Личный список','Personal list')))
- $('#personal').onclick=()=>{for(const k of kinds)setSection(k,2);dialog.close();render()}
- if(!invite){
- $('#personal').insertAdjacentHTML('afterend',actionButton('oldPersonal',ru('Личные записи GitHub Pages','GitHub Pages personal items')))
- $('#oldPersonal').onclick=()=>location.href='https://mr-coins.github.io/Remiby/?personal'
- }
+ modal(title,body)
  if(!host)return
- if($('#logout'))$('#logout').onclick=async()=>{await request('logout');localStorage.removeItem('remiby.home');localStorage.removeItem('remiby.shared');location.replace('/?account')}
- if($('#account'))$('#account').onclick=()=>location.href='/?account'
+ $('#linkPolicy').insertAdjacentHTML('beforeend',actionButton('rotate',ru('Заменить ссылку','Replace link')))
  const url=location.origin+'/family#share='+shortKey(code)
  wireShare(url)
  $('#url').value=url
@@ -1112,6 +1105,11 @@ function settings(){
  '<button id="test" class="wide">'+ru('Проверить сигнал','Test sound')+'</button></details></div>'+
  '<div class="prefGroup"><label>'+ru('Язык','Language')+'<select id="lang"><option value="ru">Русский</option><option value="en">English</option></select></label>'+
  '<details><summary>'+ru('Приложение','App')+'</summary><button class="wide" id="install">'+ru('Установить Remiby','Install Remiby')+'</button><small id="help"></small><small>'+ru('Звук Remiby работает в открытом приложении.','Remiby sound plays while the app is open.')+'</small></details></div></div>')
+ if(family&&connected&&!invite){
+ $('#install').insertAdjacentHTML('afterend',registered?actionButton('logout',ru('Выйти','Sign out')):actionButton('account',ru('Аккаунт','Account')))
+ if($('#logout'))$('#logout').onclick=async()=>{await request('logout');localStorage.removeItem('remiby.home');localStorage.removeItem('remiby.shared');location.replace('/?account')}
+ if($('#account'))$('#account').onclick=()=>location.href='/account'
+ }
  const soundName=()=>$('#soundName').textContent=$('#sound').selectedOptions[0]?.textContent||'Remiby'
  $('#lang').value=en?'en':'ru';$('#lang').onchange=e=>{db.lang=e.target.value;en=db.lang==='en';commit();settings()}
  $('#duration').value=db.duration||'loop';$('#duration').onchange=e=>{db.duration=e.target.value;commit()};$('#sound').value=db.sound||'system';soundName();$('#sound').onchange=e=>{db.sound=e.target.value;soundName();commit()}
