@@ -145,7 +145,7 @@ function startFamily(){
  setTimeout(repeatSync,7000)
  window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=true}})
 }
-if(!family&&!location.search.includes('account')&&location.search!=='?personal'&&navigator.onLine){
+if(!family&&!new URLSearchParams(location.search).has('code')&&!location.search.includes('account')&&location.search!=='?personal'&&navigator.onLine){
  const home=localStorage.getItem('remiby.home')
  if(home==='guest'&&sessionStorage.getItem(inviteKey))location.replace('/family')
  else if(home==='owner'||localStorage.getItem('remiby.shared')==='yes')location.replace('https://remiby.stenya61.workers.dev/family#own')
@@ -1106,6 +1106,7 @@ function tick(){
 }
 function settings(){
  modal(ru('Настройки','Settings'),'<div class="preferences">'+
+ '<button class="familyOption" id="aiSettings">'+planGlyph+'<span>'+ru('Личный AI','Personal AI')+'</span><i>›</i></button>'+
  '<button class="familyOption" id="familyOption">'+scopeGlyph(0)+'<span>'+(invite&&offer?ru('Принять владение','Accept ownership'):ru('Участники и доступ','Members & access'))+'</span><i>›</i></button>'+
  '<div class="prefGroup"><label><input type="checkbox" role="switch" id="alerts">'+ru('Напоминания','Reminders')+'</label>'+
  '<button class="wide" id="permission">'+ru('Разрешить уведомления','Enable notifications')+'</button><small id="status"></small>'+
@@ -1117,7 +1118,7 @@ function settings(){
  '<details><summary>'+ru('Приложение','App')+'</summary><button class="wide" id="install">'+ru('Установить Remiby','Install Remiby')+'</button><small id="help"></small><small>'+ru('Звук Remiby работает в открытом приложении.','Remiby sound plays while the app is open.')+'</small></details></div></div>')
  if(family&&connected&&!invite){
  $('#install').insertAdjacentHTML('afterend',registered?actionButton('logout',ru('Выйти','Sign out')):actionButton('account',ru('Аккаунт','Account')))
- if($('#logout'))$('#logout').onclick=async()=>{await request('logout');localStorage.removeItem('remiby.home');localStorage.removeItem('remiby.shared');location.replace('/?account')}
+ if($('#logout'))$('#logout').onclick=async()=>{sessionStorage.removeItem(personalAI);await request('logout');localStorage.removeItem('remiby.home');localStorage.removeItem('remiby.shared');location.replace('/?account')}
  if($('#account'))$('#account').onclick=()=>location.href='/account'
  }
  $('#nightMode').checked=document.documentElement.hasAttribute('data-night')
@@ -1125,6 +1126,7 @@ function settings(){
  const soundName=()=>$('#soundName').textContent=$('#sound').selectedOptions[0]?.textContent||'Remiby'
  $('#lang').value=en?'en':'ru';$('#lang').onchange=e=>{db.lang=e.target.value;en=db.lang==='en';commit();settings()}
  $('#duration').value=db.duration||'loop';$('#duration').onchange=e=>{db.duration=e.target.value;commit()};$('#sound').value=db.sound||'system';soundName();$('#sound').onchange=e=>{db.sound=e.target.value;soundName();commit()}
+ $('#aiSettings').onclick=aiSettings
  $('#familyOption').onclick=()=>family?familyMenu():personalFamily()
  $('#alerts').checked=!db.muted;$('#alerts').onchange=e=>{db.muted=!e.target.checked;commit()}
  $('#permission').hidden=permitted()||!window.Notification
@@ -1142,3 +1144,5 @@ render();view();startFamily();sharedShortcut();tick();setInterval(tick,2000);set
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>toast(ru('Офлайн-режим недоступен','Offline mode unavailable')))
 
 function permitted(){return window.Notification?.permission==='granted'}
+finishAI()
+
