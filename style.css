@@ -240,3 +240,26 @@ body:is([data-scope=tasks],[data-scope=goods]) :is(.intro,.columns){grid-templat
 .rights label{border-top:1px solid var(--line);min-height:48px}
 .rights label:first-child{font-weight:650}
 @media(max-width:350px){.prefGroup label{font-size:13px}.prefGroup select{width:55%}.faces{grid-template-columns:repeat(4,1fr)}}
+.roles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:10px 0}
+.roles button{font-size:13px;padding:9px 2px}
+.roles span{display:block;font-size:24px;margin-bottom:4px}
+.itemName{overflow-wrap:anywhere}
+.joinInfo{font-size:14px;color:var(--dim)}
+.row button[data-people]{font-size:19px;display:grid;place-items:center;flex:none;width:36px;height:44px;padding:0;border:0;background:none}
+.row button.assign{color:#a5abb6}
+.row button.assign svg{width:20px;height:20px}
+.row button.assigned{position:relative}
+.row button.assigned:after{content:'→';position:absolute;bottom:0;font-size:13px;color:#485c94;font-weight:700}
+.assignField{margin:8px 0}
+.assignField label{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px}
+.assignField select{max-width:60%;margin:0}
+#sharedShortcut{display:flex;align-items:center;gap:6px;margin:6px auto -6px;background:none;font-size:14px;color:var(--action);padding:7px}
+#sharedShortcut svg{width:18px;height:18px}
+#shareMenu{font-size:14px;white-space:nowrap}
+@media(max-width:370px){.row button[data-people]{width:32px}.row button.fire{width:36px}.row .food{font-size:18px;margin-right:1px}}
+.visibility{display:grid;grid-template-columns:1fr 1fr;gap:3px;margin-top:6px;background:#e7e9ee;border-radius:14px;padding:3px}
+.visibility button{background:transparent;min-height:38px;padding:4px;font-size:14px;color:var(--dim)}
+.visibility button[aria-pressed=true]{background:white;box-shadow:0 1px 3px #29344612;color:#262d3e;border-radius:11px}
+.familyBar small{font-size:12px}
+@media(max-width:360px){#shareMenu{padding:8px;font-size:13px}.familyBar small{font-size:11px}}
+@media(max-height:610px){.fixedTop{padding-bottom:5px}.visibility button{min-height:32px}.familyBar{margin-top:2px}}
