@@ -1,5 +1,90 @@
 const $=s=>document.querySelector(s), ru=(a,b)=>en?b:a
-const dbKey='remiby.1', read=()=>JSON.parse(localStorage.getItem(dbKey)||'{"tasks":[],"goods":[],"sound":"system"}')
+const inviteKey='remiby.invitation'
+let invite=null,code=null,rev=-1,busySync=false,dirty=false,connected=false
+let base={tasks:[],goods:[]}
+const family=['/family','/family.html','/family/'].includes(location.pathname)
+if(family){
+ const fragment=location.hash.slice(1)
+ if(fragment.startsWith('join=')){
+ sessionStorage.setItem(inviteKey,fragment.slice(5))
+ history.replaceState(null,'','/family')
+ }
+ invite=sessionStorage.getItem(inviteKey)
+}
+const shareData=()=>({tasks:db.tasks.map(({fired,...r})=>r),goods:db.goods})
+const copyData=()=>structuredClone(shareData())
+function setStatus(t){$('#syncStatus').textContent=t}
+async function request(op,extra={}){
+ const response=await fetch('/api',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','x-remiby':'1'},body:JSON.stringify({op,invite,rev,...extra}),signal:AbortSignal.timeout(12000)})
+ if(!response.ok)throw Error(String(response.status))
+ return response.json()
+}
+function mergeRows(before,local,remote){
+ const B=new Map(before.map(r=>[r.id,r])),L=new Map(local.map(r=>[r.id,r])),R=new Map(remote.map(r=>[r.id,r]))
+ for(const [id,r] of B)if(!L.has(id))R.delete(id)
+ for(const [id,r] of L){
+ const old=B.get(id),next=R.get(id)
+ if(!old){R.set(id,r);continue}
+ if(next)for(const k of Object.keys(r))if(old[k]!==r[k])next[k]=r[k]
+ }
+ return [...R.values()]
+}
+function markFired(){
+ for(const r of db.tasks)r.fired=localStorage.getItem('alarm:'+r.id)===String(r.at)
+}
+async function sync(rotate=false){
+ if(!family||busySync||(!dirty&&dialog.open&&!rotate))return
+ busySync=true
+ try{
+ if(rotate)code=null
+ if(dirty&&rev>=0&&!rotate){
+ const data=copyData()
+ const res=await request('save',{data})
+ base=data;rev=res.rev;dirty=JSON.stringify(data)!==JSON.stringify(shareData())
+ }else{
+ const res=await request(rotate?'rotate':'open')
+ if(res.data&&dialog.open)return
+ code=res.code;rev=res.rev
+ if(res.data){
+ const next=structuredClone(res.data)
+ for(const k of ['tasks','goods'])db[k]=dirty?mergeRows(base[k],db[k],next[k]):next[k]
+ base=res.data;markFired();render()
+ }
+ }
+ connected=true;$('.columns').inert=false;$('.intro').inert=false
+ setStatus(dirty?ru('Сохраняю…','Saving…'):ru('Семья · синхронизировано','Family · synced'))
+ }catch(e){
+ if(e.message==='409'){rev=-1;setStatus(ru('Объединяю изменения…','Merging…'))}
+ else if(['401','403'].includes(e.message)){
+ connected=false;db.tasks=[];db.goods=[];dirty=false;render();dialog.close()
+ $('.columns').inert=true;$('.intro').inert=true
+ setStatus(ru('Нет доступа. Войдите или запросите новую ссылку.','Access denied. Sign in or ask for a new link.'))
+ }else setStatus(ru('Нет синхронизации. Не закрывайте страницу.','Not synced. Keep the page open.'))
+ }finally{busySync=false}
+}
+function startFamily(){
+ if(!family)return
+ $('.fixedTop').insertAdjacentHTML('beforeend','<div class="familyBar"><small id="syncStatus"></small><button id="shareMenu"></button></div>')
+ $('#shareMenu').textContent=ru('Семья','Family')
+ $('#shareMenu').onclick=familyMenu
+ $('.columns').inert=true;$('.intro').inert=true
+ setStatus(ru('Подключение…','Connecting…'))
+ sync()
+ setInterval(()=>{if(!document.hidden||dirty)sync()},4000)
+ window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=true}})
+}
+function familyMenu(){
+ const url=location.origin+'/family#join='+code
+ modal(ru('Семья','Family'),(code?'<p>'+ru('Любой с этой ссылкой может читать и менять весь семейный список.','Anyone with this link can read and edit the family list.')+'</p><button class="primary wide" id="copyInvite">'+ru('Поделиться ссылкой','Share link')+'</button><button class="wide" id="rotate">'+ru('Заменить ссылку','Replace link')+'</button>':'')+'<button id="owner" class="wide">'+ru('Войти как хозяин','Sign in as host')+'</button><button class="wide" id="personal">'+ru('Личный список','Personal list')+'</button>')
+ $('#personal').onclick=()=>location.href='https://mr-coins.github.io/Remiby/'
+ $('#owner').onclick=()=>{sessionStorage.removeItem(inviteKey);location.href='/'}
+ if(code){
+ $('#copyInvite').onclick=async()=>{try{if(navigator.share)await navigator.share({title:'Remiby',url});else{await navigator.clipboard.writeText(url);$('#copyInvite').textContent=ru('Скопировано','Copied')}}catch(e){if(e.name!=='AbortError')prompt('Remiby',url)}}
+ $('#rotate').onclick=async()=>{if(!busySync&&confirm(ru('Отключить всех по старой ссылке?','Revoke all old links?'))){dialog.close();await sync(true);if(code)familyMenu()}}
+ }
+}
+
+const dbKey=family?'remiby.family.settings':'remiby.1', read=()=>JSON.parse(localStorage.getItem(dbKey)||'{"tasks":[],"goods":[],"sound":"system"}')
 let db=read(),en=db.lang==='en',locale=()=>en?'en-US':'ru-RU'
 const escapeHTML=s=>String(s).replace(/[&<>"']/g,x=>'&#'+x.charCodeAt(0)+';')
 const art={
@@ -14,7 +99,7 @@ const drawing=shop=>`<svg viewBox="0 0 150 100" aria-hidden="true"><ellipse cx="
 ${shop?'<path fill="#ffbe74" d="M51 61 29 25Q24 9 40 15L69 56M35 33l8-5M42 45l8-5"/><path fill="#9bd5ac" d="M89 59Q74 3 100 12Q108 17 99 40Q117 12 125 27Q130 42 89 59Z"/><circle cx="71" cy="38" r="15" fill="#ff968b"/><path fill="#bec5ff" d="M33 43h83l-9 41H44z"/><path d="M56 55l3 17m15-17v17m17-17-2 17M30 43h89"/>':'<path d="M52 76l-7 10m51-10 8 10M40 37Q23 24 43 13Q56 6 62 20M91 19Q105 4 116 21Q121 32 111 36" fill="#a2adff"/><circle cx="76" cy="49" r="36" fill="#b6bfff"/><circle cx="76" cy="49" r="28" fill="white"/><path d="M76 31v18l14 7" fill="none"/><circle cx="76" cy="49" r="3" fill="#343957"/>'}
 <path d="M16 44v10m-5-5h10m109 8v12m-6-6h12" stroke="#929bea"/><circle cx="22" cy="72" r="3" fill="#ffbf60" stroke="none"/></g></svg>`
 const dialog=$('dialog'), content=$('#content'), product=$('#product'), notice=$('#notice')
-function modal(title,html){$('#modalTitle').textContent=title;content.innerHTML=html;if(!dialog.open)dialog.showModal();dialog.scrollTop=0}
+function modal(title,html){$('.heading .tools')?.remove();$('#modalTitle').textContent=title;content.innerHTML=html;if(!dialog.open)dialog.showModal();dialog.scrollTop=0}
 $('#closeModal').onclick=()=>dialog.close()
 dialog.onclick=e=>{if(e.target===dialog&&e.clientY<dialog.getBoundingClientRect().top)dialog.close()}
 let hide,undo
@@ -24,7 +109,8 @@ function toast(msg,action,label=ru('Отменить','Undo')){
  hide=setTimeout(()=>notice.hidden=true,action?8000:3500)
 }
 function commit(){
- try{localStorage.setItem(dbKey,JSON.stringify(db))}catch{alert(ru('Не удалось сохранить. Проверьте свободное место.','Unable to save. Check device storage.'))}
+ if(family&&connected&&JSON.stringify(base)!==JSON.stringify(shareData())){dirty=true;setStatus(ru('Сохраняю…','Saving…'));sync()}
+ try{localStorage.setItem(dbKey,JSON.stringify(family?{...db,tasks:[],goods:[]}:db))}catch{alert(ru('Не удалось сохранить. Проверьте свободное место.','Unable to save. Check device storage.'))}
  render()
 }
 const pad=n=>String(n).padStart(2,'0'), date=(d=0,h=0,m=0)=>{let a=new Date();a.setDate(a.getDate()+d);a.setHours(h,m,0,0);return a}
@@ -35,6 +121,7 @@ const when=r=>dayLabel(r.at)+' · '+clock(r.at)+(r.range?'–'+clock(r.at+360000
 const norm=s=>s.trim().toLowerCase().replaceAll('ё','е').replace(/\s+/g,' ')
 const foods=[
  ['🥔','Картошка','Potatoes','картоф|картош|potato'],['🥛','Молоко','Milk','молок|milk'],['🍞','Хлеб','Bread','хлеб|батон|bread'],['🥚','Яйца','Eggs','яйц|egg'],['🧀','Сыр','Cheese','сыр|cheese'],['🍗','Куриное филе','Chicken fillet','филе|ножк|окороч|грудк|бедр|fillet|drumstick'],['🐓','Целая курица','Whole chicken','куриц|курин|chicken'],['🍅','Помидоры','Tomatoes','томат|помид|tomato'],['🥒','Огурцы','Cucumbers','огур|cucumber'],['🥕','Морковь','Carrots','морков|carrot'],['🧅','Лук','Onion','лук|onion'],['🍏','Яблоки','Apples','яблок|apple'],['🍌','Бананы','Bananas','банан|banana'],['🧈','Масло','Butter','масл|butter'],['🥩','Мясо','Meat','мяс|говяд|свинин|beef|meat'],['🐟','Рыба','Fish','рыб|лосос|fish'],['☕','Кофе','Coffee','коф|coffee'],['🍵','Чай','Tea','чай|tea'],['💧','Вода','Water','вод[ау]|water'],['🍚','Рис','Rice','рис|rice'],['🧻','Бумага','Paper towels','бумаг|paper'],['🧼','Мыло','Soap','мыло|soap'],['🍝','Макароны','Pasta','макарон|паста|pasta'],['🍗','Куриные ножки','Chicken legs','голен|legs']]
+foods.push(['🥩','Свинина','Pork','свинин|pork'])
 const food=s=>foods.find(f=>new RegExp(f[3]).test(norm(s)))?.[0]||'🛍️'
 const priorityName=n=>[ru('Без срочности','Normal'),ru('Срочно','Urgent'),ru('Очень срочно','Very urgent'),ru('В первую очередь','Top priority')][n]
 const flame=n=>'<svg viewBox="0 0 24 24" fill="'+(n?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 22C5 22 2 15 6 9c0 2 1 3 2 3C7 7 13 5 11 2c5 2 6 6 5 9 1-1 2-2 2-4 6 9 1 15-6 15Z"/>'+(n?'<path stroke="none" fill="white" d="M12 20q-4-1 0-7 5 6 0 7Z"/>':'')+'</svg>'+(n?'<sup>'+n+'</sup>':'')
@@ -98,19 +185,19 @@ function view(){
  const mode=location.hash.slice(1)
  document.body.dataset.view=mode
  $('#back').hidden=!['tasks','goods'].includes(mode)
- $('#add').hidden=mode!=='goods'
+ $('#add').hidden=true
  if(mode!=='goods'){product.value='';shoppingLevel=0;drawBasketFire()}
  suggest();window.scrollTo(0,0)
 }
 window.onhashchange=view
 $('#back').onclick=()=>location.hash=''
-$('#buyNow').onclick=()=>{location.hash='goods';view();product.focus()}
+$('#buyNow').onclick=()=>buyModal()
 $('.columns').addEventListener('click',e=>{
  const section=e.target.closest('section')
  if(section&&!location.hash&&(!e.target.closest('button,details,.food')||e.target.closest('[data-list]')))location.hash=section.querySelector('[data-list]').dataset.list
 })
 function suggest(){
- if(location.hash!=='#goods'){$('#suggest').innerHTML='';return}
+ if($('#add').hidden||location.hash!=='#goods'){$('#suggest').innerHTML='';return}
 
  const q=norm(product.value),busy=new Set(db.goods.filter(g=>!g.done).map(g=>norm(g.name)))
  const history=db.goods.filter(x=>x.done).sort((a,b)=>b.used-a.used||b.done-a.done)
@@ -121,12 +208,12 @@ function suggest(){
  const k=norm(g.name);if(busy.has(k)||!k.split(' ').some(w=>w.startsWith(q)))return false;busy.add(k);return true})
  $('#suggest').innerHTML=q?list(ru('Подсказки','Suggestions'),candidates.slice(0,6)):history.length?list(ru('Недавно','Recent'),recent.slice(0,4))+list(ru('Часто покупаете','Frequent'),history.filter(g=>g.used>1&&!recent.slice(0,4).includes(g)).slice(0,5)):list(ru('Быстро добавить','Quick add'),candidates.slice(0,5))
 }
-function buy(s){
+function buy(s,repeat=null){
  const name=s.trim();if(!name)return
  const match=db.goods.find(g=>norm(g.name)===norm(name))
  if(match&&!match.done)return toast(ru('Уже в списке','Already on your list'))
- if(match){match.priority=shoppingLevel;match.done=0;match.used++;match.added=Date.now()}
- else db.goods.push({priority:shoppingLevel,name,id:crypto.randomUUID(),done:0,used:1,added:Date.now()})
+ if(match){match.repeat=repeat;match.priority=shoppingLevel;match.done=0;match.used++;match.added=Date.now()}
+ else db.goods.push({repeat,priority:shoppingLevel,name,id:crypto.randomUUID(),done:0,used:1,added:Date.now()})
  shoppingLevel=0;product.value='';commit()
 }
 $('#add').onsubmit=e=>{e.preventDefault();buy(product.value);product.focus()}
@@ -144,25 +231,135 @@ function render(){
  const data=shop?db.goods:db.tasks,active=data.filter(r=>!r.done).sort((a,b)=>(b.priority||0)-(a.priority||0)||(shop?b.added-a.added:a.at-b.at)),done=data.filter(r=>r.done).sort((a,b)=>b.done-a.done)
  const holder=$(shop?'#shopping':'#reminders'),opened=holder.querySelector('details')?.open
  $(shop?'#st':'#rt').innerHTML='<button data-list="'+(shop?'goods':'tasks')+'">'+icon(shop?'bag':'bell')+(shop?ru('Покупки','Shopping'):ru('Напоминания','Reminders'))+'<span>'+active.length+'</span><i>›</i></button>'
- const row=r=>`<div class="row" data-id="${r.id}"><button data-check aria-label="${r.done?ru('Вернуть','Restore'):ru('Отметить','Complete')} ${escapeHTML(r.name)}">${r.done?'✓':'<i class="circle"></i>'}</button>${shop?'<span class="food">'+food(r.name)+'</span>':''}<button class="item">${escapeHTML(r.name)}${shop?'':'<small class="'+(!r.done&&r.at<Date.now()?'late':'')+'">'+when(r)+'</small>'}</button>${fire(r.priority,r.id,r.name)}</div>`
+ const row=r=>`<div class="row" data-id="${r.id}"><button data-check aria-label="${r.done?ru('Вернуть','Restore'):ru('Отметить','Complete')} ${escapeHTML(r.name)}">${r.done?'✓':'<i class="circle"></i>'}</button>${shop?'<span class="food">'+food(r.name)+'</span>':''}<button class="item">${escapeHTML(r.name)}${shop?'':'<small class="'+(!r.done&&r.at<Date.now()?'late':'')+'">'+when(r)+'</small>'}${r.repeat?'<small>↻ '+repeatText(r.repeat)+'</small>':''}</button>${fire(r.priority,r.id,r.name)}</div>`
  const empty=shop?ru('Список пуст','Your list is empty'):ru('Всё спокойно','All clear')
  holder.innerHTML=(active.length?active.map(row).join(''):`<div class="empty">${drawing(shop)}<div><b>${empty}</b><small>${shop?ru('Отмечайте покупки прямо в магазине.','Check things off as you shop.'):ru('Здесь появятся ближайшие дела.','Upcoming reminders will appear here.')}</small></div></div>`)+(done.length?'<details '+(opened?'open':'')+'><summary>'+(shop?ru('Куплено','Bought'):ru('Выполнено','Completed'))+' · '+done.length+'</summary>'+done.map(row).join('')+'</details>':'')
  holder.onclick=e=>{
  const r=data.find(x=>x.id===e.target.closest('.row')?.dataset.id);if(!r)return
  if(e.target.closest('[data-check]')){
- const old=r.done;r.done=old?0:Date.now();commit()
+ if(!shop&&r.repeat&&!r.done){const before={...r};r.at=nextTime(r.at,r.repeat);r.fired=false;commit();toast(when(r),()=>{Object.assign(r,before);commit()});return}
+ const old=r.done;r.done=old?0:Date.now();if(shop&&r.done&&r.repeat)r.next=nextTime(r.done,r.repeat);commit()
  toast(old?ru('Возвращено','Restored'):shop?ru('Куплено','Bought'):ru('Готово','Done'),()=>{r.done=old;commit()})
- }else if(e.target.closest('button,.food')){if(shop)editGood(r);else edit(r)}
+ }else if(e.target.closest('button,.food')){if(shop)buyModal(r);else edit(r)}
  }
  }
  suggest()
 }
 function remove(r,key){db[key]=db[key].filter(x=>x!==r);dialog.close();commit();toast(ru('Удалено','Deleted'),()=>{db[key].push(r);commit()})}
-function editGood(r){
- modal(ru('Покупка','Shopping item'),'<input class="wide" id="rename"><button id="renameOk" class="primary wide">'+ru('Сохранить','Save')+'</button><button id="remove" class="danger wide">'+ru('Удалить','Delete')+'</button>')
- goodLevel=r.priority||0;$('#rename').insertAdjacentHTML('afterend',fire(goodLevel,'good',ru('Срочность','Priority')));$('#rename').value=r.name
- $('#renameOk').onclick=()=>{const name=$('#rename').value.trim();if(!name||db.goods.some(g=>g!==r&&norm(g.name)===norm(name)))return $('#rename').focus();r.priority=goodLevel;r.name=name;dialog.close();commit()}
- $('#remove').onclick=()=>remove(r,'goods')
+const units=['day','week','month','year']
+const unitNames=()=>en?['days','weeks','months','years']:['дн.','нед.','мес.','г.']
+function repeatText(rule){
+ if(!rule)return ru('Без повтора','Once')
+ const i=units.indexOf(rule.unit)
+ return rule.n===1?(en?['Daily','Weekly','Monthly','Yearly']:['Ежедневно','Еженедельно','Ежемесячно','Ежегодно'])[i]:ru('Раз в ','Every ')+rule.n+' '+unitNames()[i]
+}
+function extractRepeat(text){
+ const pattern=/(?:^|[\s,])((?:кажд(?:ые|ый|ую|ое|ых)|раз в|every)\s+(?:(\d{1,3}|один|одну|два|две|три|четыре|пять|шесть|семь|восемь|девять|десять|двенадцать|two|three|four|five|six)\s+)?(день|дня|дней|неделю|недели|недель|месяц|месяца|месяцев|год|года|лет|days?|weeks?|months?|years?)|ежедневно|еженедельно|ежемесячно|ежегодно|daily|weekly|monthly|yearly)(?=$|[\s,.!?])/i
+ const m=text.match(pattern)
+ if(!m)return {text}
+ const word=m[2]?.toLowerCase()
+ const n=+word||({один:1,одну:1,два:2,две:2,три:3,четыре:4,пять:5,шесть:6,семь:7,восемь:8,девять:9,десять:10,двенадцать:12,two:2,three:3,four:4,five:5,six:6}[word]||1)
+ const t=(m[3]||m[1]).toLowerCase()
+ const unit=/недел|week/.test(t)?'week':/меся|month/.test(t)?'month':/год|лет|year/.test(t)?'year':'day'
+ return {text:text.replace(pattern,' ').trim().replace(/[, .!?]+$/,''),rule:{unit,n}}
+}
+function nextTime(start,rule,now=Date.now()){
+ const d=new Date(start),day=rule.anchor||d.getDate()
+ do{
+ if(rule.unit==='day'||rule.unit==='week')d.setDate(d.getDate()+rule.n*(rule.unit==='week'?7:1))
+ else{
+ d.setMonth(d.getMonth()+rule.n*(rule.unit==='month'?1:12),1)
+ d.setDate(Math.min(day,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()))
+ }
+ }while(+d<=now)
+ return +d
+}
+function headerTools(r,shop,onRepeat,again){
+ let rule=r?.repeat||null
+ const key=shop?'good':'task'
+ $('#closeModal').insertAdjacentHTML('beforebegin','<div class="tools"><button id="cycle" aria-label="'+ru('Повтор','Repeat')+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11V9a4 4 0 0 1 4-4h12m-4-3 4 3-4 4m4 4v2a4 4 0 0 1-4 4H4m4-4-4 4 4 3"/></svg></button>'+fire(shop?goodLevel:taskLevel,key,ru('Срочность','Priority'))+'</div>')
+ const box=document.createElement('div')
+ box.className='cycleBox';box.hidden=true
+ box.innerHTML='<div class="grid">'+[null,...units.map(unit=>({unit,n:1}))].map((v,i)=>'<button data-rule="'+i+'">'+repeatText(v)+'</button>').join('')+'</div><div class="period"><input type="number" min="1" max="999" aria-label="'+ru('Интервал','Interval')+'" value="'+(rule?.n||1)+'"><select aria-label="'+ru('Период','Unit')+'">'+units.map((u,i)=>'<option value="'+u+'">'+unitNames()[i]+'</option>').join('')+'</select><button>'+ru('Готово','Apply')+'</button></div>'
+ $('#speech').after(box)
+ const summary=document.createElement('button')
+ summary.className='cycleSummary'
+ box.after(summary)
+ function display(v){
+ rule=v
+ $('#cycle').setAttribute('aria-pressed',!!v)
+ summary.hidden=!v;summary.textContent='↻ '+repeatText(v)
+ if(v){box.querySelector('select').value=v.unit;box.querySelector('input').value=v.n}
+ }
+ const toggle=()=>{box.hidden=!box.hidden}
+ $('#cycle').onclick=toggle;summary.onclick=toggle
+ box.querySelector('select').value=rule?.unit||'month'
+ box.onclick=e=>{
+ const b=e.target.closest('button');if(!b)return
+ const idx=b.dataset.rule
+ const input=box.querySelector('input')
+ if(idx===undefined&&(!input.value||!input.reportValidity()))return
+ display(idx===undefined?{unit:box.querySelector('select').value,n:Number(input.value)}:+idx?{unit:units[+idx-1],n:1}:null)
+ box.hidden=true;onRepeat(rule)
+ }
+ display(rule)
+ if(r?.id){
+ const b=document.createElement('button')
+ b.className='wide';b.textContent=r.done?ru('Возобновить','Resume'):ru('Повторить','Repeat once')
+ b.onclick=again;$('#save').before(b)
+ }
+ return {display,get:()=>rule}
+}
+function buyModal(r){
+ goodLevel=r?.priority||0
+ modal(ru('Купить','Buy'),'<textarea id="rename" rows="2" placeholder="'+ru('Что купить?','What to buy?')+'"></textarea><div class="bar orderHead"><b id="popular"></b>' + '</div><div class="grid grocery"></div><small id="warning"></small><button id="save" class="primary wide">'+ru(r?'Сохранить':'Добавить',r?'Save':'Add')+'</button>'+(r?'<button class="wide danger" id="remove">'+ru('Удалить','Delete')+'</button>':''))
+ const field=$('#rename')
+ field.value=r?.name||''
+ const picks=[0,6,24,1,2,3,4,5,23,7,8,12,10,11,13,15,16,18,19,22]
+ const old=db.goods.filter(g=>g.done&&g!==r).sort((a,b)=>b.used-a.used||b.done-a.done)
+ const options=[...old.slice(0,4),...picks.map(i=>({name:foods[i][en?2:1]})),...old,...foods.map(f=>({name:f[en?2:1]}))]
+ function fill(){
+ const q=norm(field.value),seen=new Set(db.goods.filter(g=>!g.done&&g!==r).map(g=>norm(g.name)))
+ $('#popular').textContent=q?ru('Подсказки','Suggestions'):ru('Частые покупки','Popular items')
+ const shown=options.filter(g=>{let k=norm(g.name);if(seen.has(k)||!k.split(' ').some(w=>w.startsWith(q)))return false;seen.add(k);return true}).slice(0,12)
+ $('.grocery').innerHTML=shown.map(g=>'<button data-name="'+escapeHTML(g.name)+'"><span>'+food(g.name)+'</span>'+escapeHTML(g.name)+'</button>').join('')
+ $('#popular').textContent=shown.length?$('#popular').textContent:ru('Срочность','Priority')
+ $('#warning').textContent=''
+ $('#save').disabled=!q
+ }
+ const submit=()=>{
+ const name=field.value.trim()
+ if(!name)return
+ if(db.goods.some(g=>g!==r&&norm(g.name)===norm(name)&&(r||!g.done))){$('#warning').textContent=ru('Уже в списке','Already listed');return}
+ const repeat=cycle.get()
+ if(r){r.name=name;r.priority=goodLevel;r.repeat=repeat;if(r.done&&repeat)r.next=nextTime(r.done,repeat);commit()}else{shoppingLevel=goodLevel;buy(name,repeat)}
+ dialog.close()
+ }
+ $('.grocery').onclick=e=>{const b=e.target.closest('button');if(b){field.value=b.dataset.name;fill();if(!r)submit()}}
+ $('#save').onclick=submit
+ field.oninput=fill
+ field.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();submit()}}
+ if(r)$('#remove').onclick=()=>remove(r,'goods')
+ fill()
+ field.insertAdjacentHTML('afterend','<button id="mic" aria-label="'+ru('Голосовой ввод','Voice input')+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/></svg></button><small id="speech"></small>')
+ const cycle=headerTools(r,true,()=>{},()=>{r.done=0;r.added=Date.now();r.used++;dialog.close();commit()})
+ const mic=$('#mic'),info=$('#speech')
+ const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition
+ let rec
+ mic.onclick=()=>{
+ const fallback=()=>{info.textContent=ru('Используйте микрофон клавиатуры','Use your keyboard microphone');field.focus()}
+ if(!Recognition)return fallback()
+ if(rec)return rec.stop()
+ try{
+ rec=new Recognition();rec.lang=locale()
+ rec.onresult=e=>{field.value=e.results[0][0].transcript;fill();info.textContent=''}
+ rec.onerror=fallback
+ rec.onend=()=>{rec=null;if(info.textContent.endsWith('…'))info.textContent=''}
+ rec.start();info.textContent=ru('Слушаю…','Listening…')
+ }catch{rec=null;fallback()}
+ }
+ dialog.addEventListener('close',()=>{if(rec){rec.onerror=null;rec.abort()}},{once:true})
+ field.focus()
 }
 const later=m=>Math.ceil((Date.now()+m*60000)/60000)*60000
 function parseTime(raw){
@@ -191,14 +388,24 @@ function edit(r){
  const presets=[[ru('Через 5 мин','In 5 min'),later(5)],[ru('Через 30 мин','In 30 min'),later(30)],[ru('Через 15 минут','In 15 minutes'),later(15)],[ru('Через час','In an hour'),later(60)],[ru('Сегодня в обед','Today at lunch'),+date(0,13)],[ru('Сегодня вечером','This evening'),+date(0,19)],[ru('Завтра утром','Tomorrow morning'),+date(1,9)],[ru('Завтра в обед','Tomorrow at lunch'),+date(1,13)],[ru('Завтра вечером','Tomorrow evening'),+date(1,19)],[ru('Послезавтра в обед','Lunch in two days'),+date(2,13)],[ru('Через 2 часа','In 2 hours'),later(120)],[ru('Сегодня ночью','Tonight'),+date(0,22)],[ru('Послезавтра утром','In two days, AM'),+date(2,9)]].filter(x=>x[1]>Date.now()).sort((a,b)=>a[1]-b[1])
  let shownMonth=null,at=r?.at||later(60),range=r?.range||false,month=new Date(at),custom=false
  month.setDate(1)
- modal(r?ru('Изменить','Edit reminder'):ru('Новое напоминание','New reminder'),`<textarea id="task" rows="2" placeholder="${ru('О чём напомнить?','Remind me to…')}"></textarea><div id="choices"></div><small id="timing"></small><button class="primary wide" id="save">${r?ru('Сохранить','Save'):ru('Создать','Create')}</button><small id="hint"></small>${r?'<button id="export" class="wide">'+ru('В календарь телефона','Add to calendar')+'</button><button class="wide danger" id="erase">'+ru('Удалить','Delete')+'</button>':''}`)
+ modal(ru('Напоминание','Reminder'),`<textarea id="task" rows="2" placeholder="${ru('О чём напомнить?','Remind me to…')}"></textarea><div id="choices"></div><small id="timing"></small><button class="primary wide" id="save">${r?.id?ru('Сохранить','Save'):ru('Создать','Create')}</button><small id="hint"></small>${r?.id?'<button id="export" class="wide">'+ru('В календарь телефона','Add to calendar')+'</button><button class="wide danger" id="erase">'+ru('Удалить','Delete')+'</button>':''}`)
   const input=$('#task');input.value=r?.name||''
  let manual=false,parsed=null,typed='',rec,baseTime=at
  input.insertAdjacentHTML('afterend','<button id="mic" aria-label="'+ru('Голосовой ввод','Voice input')+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/></svg></button><small id="speech"></small>')
- taskLevel=r?.priority||0;input.insertAdjacentHTML('afterend',fire(taskLevel,'task',ru('Срочность','Priority')));const mic=$('#mic'),status=$('#speech')
+ taskLevel=r?.priority||0;const mic=$('#mic'),status=$('#speech')
+ let autoRule=false
+ const cycle=headerTools(r,false,()=>{autoRule=false;refresh()},()=>{
+ const copy={...r,done:0,fired:false,at:r.at>Date.now()?r.at:later(60)}
+ if(!r.done){delete copy.id;copy.repeat=null;copy.at=later(60)}
+ edit(copy)
+ })
  function understand(spoken){
- parsed=parseTime(typed)
- if(parsed){at=parsed.at;range=false;custom=false;if(spoken&&parsed.name)input.value=parsed.name;draw()}
+ const found=extractRepeat(typed)
+ if(found.rule||autoRule){cycle.display(found.rule||null);autoRule=!!found.rule}
+ parsed=parseTime(found.text)
+ if(!parsed&&found.rule)parsed={at:baseTime,name:found.text.replace(/^(напомни мне|напомни|remind me to)\s+/i,'')}
+ if(manual)return
+ if(parsed){adaptive=false;at=parsed.at;range=false;custom=false;if(spoken&&parsed.name)input.value=parsed.name;draw()}
  else if(!manual&&at!==baseTime){at=baseTime;draw()}
  }
  const Recognizer=window.SpeechRecognition||window.webkitSpeechRecognition
@@ -220,12 +427,32 @@ function edit(r){
  $('#hint').textContent=at<=Date.now()?ru('Выберите время в будущем','Choose a future time'):range?ru('Сигнал в начале интервала','Alert at the start of the hour'):ru('При закрытом приложении используйте календарь телефона.','Use your calendar for alerts when the app is closed.')
  $('#save').disabled=!input.value.trim()||at<=Date.now()
  }
+ let adaptive=false
+ function near(){
+ const grid=$('#choices .grid')
+ const quarter=900000,mid=Math.round(at/quarter)*quarter
+ const options=new Set([at])
+ for(let i=-5;i<=6;i++){
+ const v=mid+i*quarter
+ if(v>Date.now()&&new Date(v).toDateString()===new Date(at).toDateString())options.add(v)
+ }
+ const ordered=[...options].sort((x,y)=>Math.abs(x-at)-Math.abs(y-at)).slice(0,6).sort((x,y)=>x-y)
+ function label(t){
+ const mins=Math.max(1,Math.ceil((t-Date.now())/60000)),h=Math.floor(mins/60),m=mins%60
+ if(h>=24)return dayLabel(t)
+ return ru('Через ','In ')+(h?h+ru(' ч ','h '):'')+(m?m+ru(' мин','m'):'')
+ }
+ grid.innerHTML=ordered.map(t=>'<button data-at="'+t+'" aria-pressed="'+(t===at)+'">'+clock(t)+'<small>'+label(t)+'</small></button>').join('')+'<button id="standard" style="grid-column:1/-1;text-align:center">'+ru('Все варианты','All presets')+'</button>'
+ grid.querySelectorAll('[data-at]').forEach(b=>b.onclick=()=>{at=Number(b.dataset.at);manual=true;range=false;draw()})
+ $('#standard').onclick=()=>{adaptive=false;draw()}
+ }
  function draw(){
  const choices=$('#choices');month=new Date(at);month.setDate(1);if(custom&&shownMonth)month=shownMonth
  if(!custom){
  choices.innerHTML='<div class="grid">'+presets.map(([t,a])=>'<button data-at="'+a+'" aria-pressed="'+(a===at&&!range)+'">'+t+'<small>'+clock(a)+'</small></button>').join('')+'</div><button class="wide" id="custom">'+icon('clock')+' '+ru('Выбрать дату и время','Pick date and time')+'</button>'
  choices.querySelectorAll('[data-at]').forEach(b=>b.onclick=()=>{manual=true;at=+b.dataset.at;range=false;draw()})
   choices.insertAdjacentHTML('afterbegin','<div class="scale"><output></output><input type="range" min="0" max="1435" step="5" aria-label="'+ru('Время суток','Time of day')+'"><div><span>'+ru('Ночь','Night')+'</span><span>'+ru('Утро','Morning')+'</span><span>'+ru('День','Day')+'</span><span>'+ru('Вечер','Evening')+'</span></div></div>')
+ if(adaptive)near()
  const slider=$('.scale input'),tip=$('.scale output')
  slider.value=new Date(at).getHours()*60+new Date(at).getMinutes()
  function paint(){
@@ -242,7 +469,7 @@ function edit(r){
  at=new Date(anchor).setHours(0,n,0,0)
  if(auto&&at<=Date.now())at=+date(1,0,n)
  choices.querySelectorAll('[data-at]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.at===String(at)))
- paint();refresh()
+ adaptive=true;near();paint();refresh()
  }
  $('#custom').onclick=()=>{custom=true;shownMonth=null;draw()}
  }else{
@@ -263,15 +490,24 @@ function edit(r){
  }
  refresh()
  }
- input.oninput=()=>{typed=input.value;if(!manual)understand(false);refresh()}
+ input.oninput=()=>{typed=input.value;understand(false);refresh()}
  draw()
- if(!r)input.focus()
- if(r){$('#erase').onclick=()=>remove(r,'tasks');$('#export').onclick=()=>calendar({...r,at,range,name:input.value})}
+ if(!r){
+ const recent=[...new Set([...db.tasks].reverse().map(x=>x.name))].slice(0,5)
+ if(recent.length){
+ const group=document.createElement('div')
+ group.innerHTML='<h3>'+ru('Недавние','Recent')+'</h3><div class="wrap">'+recent.map(t=>'<button>'+escapeHTML(t)+'</button>').join('')+'</div>'
+ group.onclick=e=>{if(e.target.closest('button')){input.value=e.target.textContent;input.oninput();dialog.scrollTop=0}}
+ content.append(group)
+ }
+ input.focus()
+ }
+ if(r?.id){$('#erase').onclick=()=>remove(r,'tasks');$('#export').onclick=()=>calendar({...r,at,range,name:input.value})}
  $('#save').onclick=()=>{
  if(!input.value.trim()||at<=Date.now())return refresh()
- const entry=r||{id:crypto.randomUUID()}
- Object.assign(entry,{priority:taskLevel,at,range,name:(!manual&&parsed?.name||input.value.trim()),done:0,fired:false})
- if(!r)db.tasks.push(entry)
+ const entry=db.tasks.find(x=>x.id===r?.id)||{id:crypto.randomUUID()}
+ Object.assign(entry,{repeat:cycle.get()?{...cycle.get(),anchor:new Date(at).getDate()}:null,priority:taskLevel,at,range,name:(parsed?.name||input.value.trim()),done:0,fired:false})
+ if(!db.tasks.includes(entry))db.tasks.push(entry)
  dialog.close();commit()
  toast(when(entry),()=>calendar(entry),ru('В календарь','Calendar'))
  }
@@ -280,7 +516,7 @@ $('#create').onclick=()=>edit()
 function calendar(r){
  const utc=t=>new Date(t).toISOString().replace(/[-:]/g,'').split('.')[0]+'Z'
  const safe=r.name.replace(/[\\,;]/g,c=>'\\'+c).replace(/\r?\n/g,'\\n')
- const text=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Remiby//PWA//EN','BEGIN:VEVENT','UID:'+r.id+'@remiby','DTSTAMP:'+utc(Date.now()),'DTSTART:'+utc(r.at),'DTEND:'+utc(r.at+(r.range?60:5)*60000),'SUMMARY:'+safe,'BEGIN:VALARM','TRIGGER:PT0S','ACTION:DISPLAY','DESCRIPTION:'+safe,'END:VALARM','END:VEVENT','END:VCALENDAR',''].join('\r\n')
+ const text=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Remiby//PWA//EN','BEGIN:VEVENT','UID:'+r.id+'@remiby','DTSTAMP:'+utc(Date.now()),'DTSTART:'+utc(r.at),'DTEND:'+utc(r.at+(r.range?60:5)*60000),'SUMMARY:'+safe,...(r.repeat?['RRULE:FREQ='+['DAILY','WEEKLY','MONTHLY','YEARLY'][units.indexOf(r.repeat.unit)]+';INTERVAL='+r.repeat.n]:[]),'BEGIN:VALARM','TRIGGER:PT0S','ACTION:DISPLAY','DESCRIPTION:'+safe,'END:VALARM','END:VEVENT','END:VCALENDAR',''].join('\r\n')
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/calendar;charset=utf-8'}));a.download='Remiby.ics';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
 }
 let audio,install
@@ -323,7 +559,7 @@ async function ring(r){
  alarm.querySelector('h2').textContent=queue.map(x=>x.name).join(' · ')
  alarm.querySelector('p').textContent=!source?ru('Без звука','Silent'):seconds?seconds+ru(seconds===3?' секунды':' секунд',' seconds'):ru('Пока не выключите','Until stopped')
  $('#silence').onclick=stopAlarm
- if($('#snooze'))$('#snooze').onclick=()=>{for(const x of queue){x.at=later(10);x.fired=false;x.range=false}stopAlarm();commit()}
+ if($('#snooze'))$('#snooze').onclick=()=>{for(const x of queue){if(x.occurrence){db.tasks.push({name:x.name,id:crypto.randomUUID(),at:later(10),priority:x.priority});continue}x.at=later(10);x.fired=false;x.range=false}stopAlarm();commit()}
  if(!alarm.open)alarm.showModal()
  clearTimeout(timer)
  if(seconds||!source)timer=setTimeout(stopAlarm,source?seconds*1000:6000)
@@ -333,21 +569,38 @@ async function ring(r){
  }catch{}
 }
 function tick(){
+ if(family&&!connected)return
+ let changed=false
+ for(const g of db.goods)if(g.done&&g.repeat&&g.next&&g.next<=Date.now()){g.done=0;g.added=Date.now();changed=true}
+ for(const r of db.tasks)if(!r.done&&r.repeat&&r.at<=Date.now()){
+ const last=r.at
+ r.at=nextTime(last,r.repeat);r.last=last;r.fired=false;changed=true
+ }
+ if(changed)commit()
+ for(const r of db.tasks)if(r.repeat&&r.last&&!r.done&&localStorage.getItem('repeat:'+r.id)!==String(r.last)){
+ localStorage.setItem('repeat:'+r.id,String(r.last))
+ if(!db.muted&&Date.now()-r.last<86400000)ring({...r,occurrence:true})
+ }
+ if(db.muted)return
  const due=db.tasks.filter(r=>!r.done&&!r.fired&&r.at<=Date.now())
  if(!due.length)return
- for(const r of due)r.fired=true
+ for(const r of due){r.fired=true;if(family)localStorage.setItem('alarm:'+r.id,String(r.at))}
  commit();for(const r of due)ring(r)
 }
 function settings(){
  modal(ru('Настройки','Settings'),`<label>Язык / Language<select id="lang"><option value="ru">Русский</option><option value="en">English</option></select></label>
+ <button class="wide" id="familyOption">${ru('Семейный список','Family list')}</button>
+ <label><input type="checkbox" id="alerts"> ${ru('Напоминать на этом устройстве','Remind on this device')}</label>
  <button class="wide" id="permission">${permitted()?ru('Уведомления включены','Notifications enabled'):ru('Включить уведомления','Enable notifications')}</button>
  <label>${ru('Звук','Sound')}<select id="sound"><option value="system">${'Remiby'}</option><option value="soft">${ru('Мягкий звон','Soft chime')}</option><option value="silent">${ru('Без звука','Silent')}</option></select></label>
  <label>${ru('Длительность','Duration')}<select id="duration"><option value="short">${ru('Короткий · 3 секунды','Short · 3 seconds')}</option><option value="long">${ru('Длинный · 30 секунд','Long · 30 seconds')}</option><option value="loop">${ru('Пока не выключу','Until stopped')}</option></select></label><button id="test" class="wide">${ru('Проверить сигнал','Test alert')}</button>
  <p id="status"></p><p>${ru('Напоминания срабатывают, пока приложение активно. Для сигнала при закрытом приложении откройте напоминание и добавьте его в календарь телефона. При изменении проверьте событие в календаре отдельно.','Alerts run while the app is active. Add reminders to your calendar for alerts when closed. Check calendar events separately after edits.')}</p>
- <p>${ru('Списки и история хранятся в этом браузере.','Lists and history are stored in this browser.')}</p>
+ <p>${family?ru('Список общий. Настройки сигнала действуют только на этом устройстве.','Shared list. Sound settings are local.'):ru('Списки и история хранятся в этом браузере.','Lists and history are stored in this browser.')}</p>
  <button class="wide" id="install">${ru('Установить Remiby','Install Remiby')}</button><small id="help"></small>`)
  $('#lang').value=en?'en':'ru';$('#lang').onchange=e=>{db.lang=e.target.value;en=db.lang==='en';commit();settings()}
  $('#duration').value=db.duration||'long';$('#duration').onchange=e=>{db.duration=e.target.value;commit()};$('#sound').value=db.sound;$('#sound').onchange=e=>{db.sound=e.target.value;commit()}
+ $('#familyOption').onclick=()=>{if(family)familyMenu();else location.href='https://remiby-family.chaossliders.chatgpt.site/'}
+ $('#alerts').checked=!db.muted;$('#alerts').onchange=e=>{db.muted=!e.target.checked;commit()}
  $('#permission').disabled=permitted()
  $('#permission').onclick=async()=>{
  try{if(window.Notification&&await Notification.requestPermission()==='granted')return settings()}catch{}
@@ -357,9 +610,9 @@ function settings(){
  $('#install').onclick=async()=>{if(install){await install.prompt();install=null}else $('#help').textContent=ru('В меню браузера выберите «Добавить на главный экран».','Choose Add to Home Screen in your browser menu.')}
 }
 $('#settings').onclick=settings
-window.onstorage=e=>{if(e.key===dbKey){db=read();en=db.lang==='en';render()}}
+window.onstorage=e=>{if(!family&&e.key===dbKey){db=read();en=db.lang==='en';render()}}
 document.onvisibilitychange=()=>{if(!document.hidden){tick();render()}}
-render();view();tick();setInterval(tick,2000);setInterval(render,60000)
+render();view();startFamily();tick();setInterval(tick,2000);setInterval(render,60000)
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>toast(ru('Офлайн-режим недоступен','Offline mode unavailable')))
 
 function permitted(){return window.Notification?.permission==='granted'}
