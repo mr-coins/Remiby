@@ -145,3 +145,14 @@ main{padding-top:0}
 .cycleSummary{font-size:14px;color:var(--blue);margin-top:6px}
 .orderHead{height:26px;margin:14px 0 8px}
 .wrap button{overflow-wrap:anywhere;max-width:100%}
+#save{position:static;box-shadow:none}
+.row .fire{opacity:.64}
+.row .fire.level0{opacity:.29}
+.row .fire:focus-visible,.row .fire:hover{opacity:1}
+.row button.again{font-size:13px;padding:0 7px;color:#48516f;background:#f2f4f8;width:auto}
+.tools #cycle{display:flex;flex-direction:column;gap:1px;font-size:10px;align-items:center;justify-content:center;padding:0;width:48px}
+#modalTitle{font-size:clamp(16px,5vw,22px)}
+#relative{width:100%}
+#content section{margin-top:12px;padding:14px;box-shadow:none}
+#content input[type=checkbox]{accent-color:#303543;width:20px}
+.row button.item:disabled{opacity:1}
