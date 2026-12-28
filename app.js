@@ -1,12 +1,14 @@
 const $=s=>document.querySelector(s), ru=(a,b)=>en?b:a
 const inviteKey='remiby.invitation'
+let access={scope:'both',edit:false,remove:false,complete:false},pendingInvite=false
 let registered=false,members=[],canFinish=false,link='',label='',started=false,importing=false
 let invite=null,code=null,rev=-1,busySync=false,dirty=false,connected=false
 let base={tasks:[],goods:[]}
 const family=['/family','/family.html','/family/'].includes(location.pathname)
 if(family){
  const fragment=location.hash.slice(1)
- if(fragment==='own'||fragment==='import'){
+ if(fragment==='own'||fragment==='import'||fragment==='manage'){
+ pendingInvite=fragment==='manage'
  importing=fragment==='import'
  sessionStorage.removeItem(inviteKey)
  history.replaceState(null,'','/family')
@@ -23,7 +25,7 @@ const shareData=()=>({tasks:db.tasks.map(({fired,...r})=>r),goods:db.goods})
 const copyData=()=>structuredClone(shareData())
 function setStatus(t){$('#syncStatus').textContent=t}
 async function request(op,extra={}){
- const response=await fetch('/api',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','x-remiby':'1'},body:JSON.stringify({op,invite,rev,...extra}),signal:AbortSignal.timeout(12000)})
+ const response=await fetch('/api',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','x-remiby':'1'},body:JSON.stringify({op,invite,rev,scope:access.scope,...extra}),signal:AbortSignal.timeout(12000)})
  if(!response.ok)throw Error(String(response.status))
  return response.json()
 }
@@ -41,7 +43,7 @@ function markFired(){
  for(const r of db.tasks)r.fired=localStorage.getItem('alarm:'+r.id)===String(r.at)
 }
 async function sync(rotate=false){
- if(!family||busySync||(!dirty&&dialog.open&&!$('#share')&&!rotate))return
+ if(!family||busySync||(!dirty&&dialog.open&&!$('#share')&&!invite&&!rotate))return
  busySync=true
  try{
  if(!started){
@@ -62,8 +64,14 @@ async function sync(rotate=false){
  base=data;rev=res.rev;dirty=JSON.stringify(data)!==JSON.stringify(shareData())
  }else{
  const res=await request(rotate?'rotate':'open')
+ const rightsChanged=JSON.stringify(access)!==JSON.stringify(res.rights)
+ if(invite&&rightsChanged){dialog.close();picker.close();dirty=false}
  if(res.data&&dialog.open&&!$('#share'))return
- const changed=JSON.stringify(members)!==JSON.stringify(res.members||[])||canFinish!==res.finish
+ access=res.rights
+ document.body.dataset.scope=access.scope
+ if(access.scope!=='both'&&location.hash&&location.hash!=='#'+access.scope&&!(access.scope==='goods'&&location.hash==='#frequent'))location.hash=''
+ 
+ const changed=rightsChanged||code!==res.code||JSON.stringify(members)!==JSON.stringify(res.members||[])||canFinish!==res.finish
  registered=res.registered;members=res.members||[];code=res.code;label=res.label;canFinish=res.finish;rev=res.rev
  if(changed){render();if(dialog.open&&$('#share')&&!content.inert)familyMenu()}
  $('#shareMenu').textContent=ru('Семья','Family')+(members.length?' · '+members.length:'')
@@ -74,11 +82,20 @@ async function sync(rotate=false){
  }
  }
  connected=true
- if(importing&&window.opener){importing=false;window.opener.postMessage('remiby-ready','https://mr-coins.github.io')}
+ if(importing){
+ if(window.opener)window.opener.postMessage('remiby-ready','https://mr-coins.github.io')
+ else{importing=false;setStatus(ru('Перенос не удался. Вернитесь в личный список.','Transfer failed. Return to personal list.'));return}
+ }
+ if(pendingInvite&&!dirty){
+ const fresh=pendingInvite==='created'
+ pendingInvite=false
+ familyMenu(fresh)
+ }
  $('.columns').inert=false;$('.intro').inert=false
  setStatus(dirty?ru('Сохраняю…','Saving…'):ru('Семья · синхронизировано','Family · synced'))
  }catch(e){
- if(e.message==='409'){rev=-1;setStatus(ru('Объединяю изменения…','Merging…'))}
+ if(invite&&dirty&&['403','412'].includes(e.message)){dirty=false;rev=-1;dialog.close();toast(ru('Права изменились. Действие не сохранено.','Permissions changed. Action was not saved.'))}
+ else if(e.message==='409'){rev=-1;setStatus(ru('Объединяю изменения…','Merging…'))}
  else if(['401','403'].includes(e.message)){
  connected=false;db.tasks=[];db.goods=[];dirty=false;render();dialog.close()
  $('.columns').inert=true;$('.intro').inert=true
@@ -101,42 +118,98 @@ const familyOrigin='https://remiby-family.chaossliders.chatgpt.site'
 let transfer
 window.addEventListener('message',e=>{
  if(!family&&e.source===transfer&&e.origin===familyOrigin&&e.data==='remiby-ready'){
- const active=rows=>rows.filter(x=>!x.done)
- transfer.postMessage({type:'remiby-copy',tasks:active(db.tasks),goods:active(db.goods)},familyOrigin)
+ transfer.postMessage({type:'remiby-copy',...copyData(),lang:db.lang},familyOrigin)
+ }else if(!family&&transfer&&e.source===transfer&&e.origin===familyOrigin&&e.data?.type==='created'){
+ localStorage.setItem('remiby.shared','yes')
  transfer=null
- }else if(family&&connected&&!invite&&e.source===window.opener&&e.origin==='https://mr-coins.github.io'&&e.data?.type==='remiby-copy'){
+ if($('#createFamily'))personalFamily()
+ }else if(importing&&family&&connected&&!invite&&e.source===window.opener&&e.origin==='https://mr-coins.github.io'&&e.data?.type==='remiby-copy'){
+ importing=false
  for(const k of ['tasks','goods'])for(const x of e.data[k])if(!db[k].some(r=>r.id===x.id))db[k].push(x)
+ if(e.data.lang){db.lang=e.data.lang;en=db.lang==='en'}
+ pendingInvite='created'
  commit()
- familyMenu()
+ if(!dirty){pendingInvite=false;familyMenu(true)}
  }
 })
-function familyMenu(){
- const button=(id,label)=>'<button class="wide" id="'+id+'">'+label+'</button>'
- modal(ru('Семья','Family'),(invite?'<p>'+escapeHTML(label||'')+' · '+ru('Можно добавлять записи','Can add items')+(canFinish?ru(' и отмечать выполненное',' and complete them'):'')+'</p>':connected?
- button('share',ru('Поделиться списком','Share list'))+button('copy',ru('Скопировать ссылку','Copy link'))+
- '<p>'+ru('По ссылке можно читать список и добавлять записи. Каждое устройство появится здесь.','Anyone with this link can read and add items. Each device appears here.')+'</p>'+
- members.map((m,i)=>'<section><button id="name'+i+'">'+escapeHTML(m.name)+' ✎</button><label>'+ru('Может отмечать выполненное','Can complete items')+'<input type="checkbox" id="grant'+i+'" '+(m.finish?'checked':'')+'></label>'+button('del'+i,ru('Отключить устройство','Remove device'))+'</section>').join('')+
- button('rotate',ru('Заменить ссылку','Replace link'))+(registered?button('logout',ru('Выйти','Sign out')):'<small>'+ru('Доступ владельца хранится в этом браузере. Чтобы не потерять его при очистке данных, можно создать аккаунт.','Owner access is stored in this browser. An account helps retain access.')+'</small>'+button('account',ru('Аккаунт по желанию','Optional account'))):button('own',ru('Мой семейный список','My family list')))+
- button('personal',ru('Личный список','Personal list')))
+const faces=['👤','👧','👦','👩','👨','👵','👴','👶','🧑‍💼','👩‍💻','🧑‍🎓','⭐']
+const faceNames=()=>en?['Person','Girl','Boy','Mother','Father','Grandmother','Grandfather','Baby','Colleague','Coworker','Student','Favorite']:['Человек','Дочь','Сын','Мама','Папа','Бабушка','Дедушка','Малыш','Коллега','Коллега','Студент','Избранное']
+const scopeName=k=>({both:ru('Покупки и напоминания','Both lists'),tasks:ru('Только напоминания','Reminders only'),goods:ru('Только покупки','Shopping only')})[k]
+const actionButton=(id,title,cls='')=>'<button class="wide '+cls+'" id="'+id+'">'+title+'</button>'
+function personalFamily(){
+ const known=localStorage.getItem('remiby.shared')==='yes'
+ modal(ru('Семейный список','Family list'),'<div class="setup"><div class="groupIcon">'+familyIcon+'</div><h3>'+ru('Один список для всех','One list for everyone')+'</h3><p>'+ru('Семья увидит все ваши напоминания и покупки, включая выполненные. Дальше ведите общий список здесь, в разделе «Семья». Личные записи останутся отдельной копией.','Everyone will see your reminders and shopping, including completed items. Continue in Family. Your personal list stays separate.')+'</p></div>'+
+ (known?actionButton('manage',ru('Моя семья и ссылка','Family and link'),'primary'):'')+
+ actionButton('createFamily',known?ru('Добавить новые личные записи','Import new personal items'):ru('Создать семью','Create family'),known?'':'primary')+
+ (!known?actionButton('manage',ru('У меня уже есть семья','Open existing family')):'')+'<small id="creationStatus"></small>')
+ $('#manage').onclick=()=>location.href=familyOrigin+'/family#manage'
+ $('#createFamily').onclick=()=>{
+ if(transfer&&!transfer.closed){$('#creationStatus').textContent=ru('Уже открыто в другой вкладке','Already open in another tab');return}
+ transfer=window.open(familyOrigin+'/family#import','_blank')
+ $('#creationStatus').textContent=transfer?ru('Создаём общий список…','Preparing your list…'):ru('Разрешите открыть вкладку для создания семьи.','Allow a new tab to create the family.')
+ }
+}
+const familyIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M16 5a3.5 3.5 0 0 1 0 7m2 2q4 1 4 6"/></svg>'
+async function updateGroup(op,details){
+ content.inert=true
+ try{
+ const out=await request(op,details)
+ members=out.members;code=out.code
+ $('#shareMenu').textContent=ru('Семья','Family')+(members.length?' · '+members.length:'')
+ familyMenu()
+ }catch{alert(ru('Изменения не сохранились. Попробуйте ещё раз.','Could not save changes. Try again.'))}finally{content.inert=false}
+}
+function memberCard(m){
+ const flags=[['complete',ru('Отмечать выполненное','Mark complete')],['edit',ru('Редактировать записи','Edit items')],['remove',ru('Удалять записи','Delete items')]]
+ modal(ru('Участник','Member'),'<div class="profile"><small>'+escapeHTML(m.device||'')+(m.joined?' · '+ru('С нами с ','Joined ')+fmt(m.joined,{day:'numeric',month:'short',year:'numeric'}):'')+'</small><input id="memberName" maxlength="50" aria-label="'+ru('Имя','Name')+'"><div class="faces">'+faces.map((f,i)=>'<button data-face="'+i+'" aria-label="'+faceNames()[i]+'" aria-pressed="'+(i===m.avatar)+'">'+f+'</button>').join('')+'</div><h3>'+ru('Что доступно','Visible lists')+'</h3><select id="scope">'+['both','goods','tasks'].map(k=>'<option value="'+k+'">'+scopeName(k)+'</option>').join('')+'</select><small>'+ru('Участник может читать и добавлять записи в выбранных списках.','Can view and add items in selected lists.')+'</small><div class="rights"><label>'+ru('Полный доступ к записям','Full item access')+'<input type="checkbox" id="allRights"></label>'+flags.map(([k,title])=>'<label>'+title+'<input type="checkbox" id="'+k+'"></label>').join('')+'</div><small id="rotation"></small></div>'+actionButton('apply',ru('Сохранить','Save'),'primary')+actionButton('disconnect',ru('Отключить участника','Remove member'),'danger'))
+ let avatar=m.avatar
+ $('#memberName').value=m.name
+ $('.faces').onclick=e=>{const b=e.target.closest('[data-face]');if(!b)return;avatar=Number(b.dataset.face);for(const x of $('.faces').children)x.setAttribute('aria-pressed',x===b)}
+ $('#scope').value=m.scope
+ $('#scope').onchange=()=>$('#rotation').textContent=$('#scope').value!==m.scope&&$('#scope').value!=='both'?ru('Ссылка для новых участников изменится. Подключённые останутся.','The invitation link will change. Existing members stay connected.'):''
+ const all=$('#allRights')
+ function check(){const n=flags.filter(([k])=>$('#'+k).checked).length;all.checked=n===3;all.indeterminate=n>0&&n<3}
+ for(const [k] of flags){$('#'+k).checked=!!(k==='complete'?m.finish:m[k]);$('#'+k).onchange=check}
+ check()
+ all.onchange=()=>{for(const [k] of flags)$('#'+k).checked=all.checked}
+ $('#apply').onclick=()=>{
+ const name=$('#memberName').value.trim()
+ if(!name){$('#memberName').focus();return}
+ updateGroup('profile',{token:m.token,avatar,name,scope:$('#scope').value,...Object.fromEntries(flags.map(([k])=>[k,$('#'+k).checked]))})
+ }
+ $('#disconnect').onclick=()=>{if(confirm(ru('Отключить участника и заменить ссылку?','Remove member and replace the invitation link?')))updateGroup('remove',{token:m.token})}
+}
+function familyMenu(fresh=false){
+ const host=connected&&!invite&&code
+ const title=ru('Семья','Family')
+ let body=''
+ if(host){
+ body='<div class="inviteCard"><h3>'+ru('Ссылка для приглашения','Invite link')+'</h3><input readonly id="url" aria-label="'+ru('Ссылка','Link')+'">'+actionButton('share',ru('Копировать ссылку','Copy link'),'primary')+'<small id="copied" role="status"></small></div><small>'+ru('Любой со ссылкой увидит оба списка и сможет добавлять записи.','Anyone with the link can see both lists and add items.')+'</small><h3>'+ru('Участники','Members')+' · '+members.length+'</h3>'+
+ (members.length?members.map((m,i)=>'<button class="person" data-member="'+i+'"><span>'+faces[m.avatar]+'</span><span>'+escapeHTML(m.name)+'<small>'+scopeName(m.scope)+'</small></span><i>›</i></button>').join(''):'<p class="noPeople">'+ru('Здесь появятся те, кто откроет ссылку.','People appear here when they open the link.')+'</p>')+
+ '<details><summary>'+ru('Управление семьёй','Family settings')+'</summary>'+actionButton('rotate',ru('Заменить ссылку','Replace link'))+(registered?actionButton('logout',ru('Выйти','Sign out')):'<small>'+ru('Доступ владельца хранится в этом браузере.','Owner access is saved in this browser.')+'</small>'+actionButton('account',ru('Аккаунт по желанию','Optional account')))+'</details>'
+ }else if(invite&&connected){
+ body='<h3>'+escapeHTML(label||title)+'</h3><p>'+scopeName(access.scope)+'</p><small>'+[ru('Чтение и добавление','View and add'),access.complete&&ru('Выполнение','Complete'),access.edit&&ru('Правка','Edit'),access.remove&&ru('Удаление','Delete')].filter(Boolean).join(' · ')+'</small>'
+ }else body='<p>'+ru('Проверьте подключение или запросите новую ссылку.','Check the connection or request a new link.')+'</p>'
+ modal(title,body+actionButton('personal',ru('Личный список','Personal list')))
  $('#personal').onclick=()=>location.href='https://mr-coins.github.io/Remiby/'
- if($('#own'))$('#own').onclick=()=>{sessionStorage.removeItem(inviteKey);location.replace('/family?own=1')}
- if(invite||!connected)return
+ if(!host)return
  if($('#logout'))$('#logout').onclick=async()=>{await request('logout');location.replace('/?account')}
  if($('#account'))$('#account').onclick=()=>location.href='/?account'
- const url=()=>location.origin+'/family#share='+code
- async function copy(){try{await navigator.clipboard.writeText(url());$('#copy').textContent=ru('Скопировано','Copied')}catch{prompt(ru('Ссылка','Link'),url())}}
- $('#copy').onclick=copy
- $('#share').onclick=async()=>{if(!navigator.share)return copy();try{await navigator.share({title:'Remiby',url:url()})}catch(e){if(e.name!=='AbortError')copy()}}
- async function act(op,extra){
- content.inert=true
- try{const out=await request(op,extra);members=out.members;code=out.code;familyMenu()}catch{alert(ru('Не удалось изменить доступ','Could not update access'))}finally{content.inert=false}
+ const url=location.origin+'/family#share='+code
+ $('#url').value=url
+ $('#url').onclick=e=>e.target.select()
+ async function copy(){
+ const status=$('#copied')
+ try{await navigator.clipboard.writeText(url);status.textContent=ru('Ссылка скопирована','Link copied')}
+ catch{status.textContent=ru('Нажмите «Копировать ссылку» или выделите ссылку вручную.','Tap Copy link or select the link manually.');$('#url')?.select()}
  }
- $('#rotate').onclick=()=>{if(confirm(ru('Старая ссылка перестанет работать. Подключённые устройства останутся.','Replace link and keep current devices?')))act('rotate',{})}
- members.forEach(({token,name},i)=>{
- $('#name'+i).onclick=()=>{const value=prompt(ru('Имя устройства','Device name'),name);if(value?.trim())act('rename',{token,name:value})}
- $('#grant'+i).onchange=e=>act('grant',{token,finish:e.target.checked})
- $('#del'+i).onclick=()=>{if(confirm(ru('Отключить устройство и заменить ссылку?','Remove device and replace link?')))act('remove',{token})}
- })
+ $('#share').onclick=copy
+ if(fresh===true){
+ copy()
+ window.opener?.postMessage({type:'created'},'https://mr-coins.github.io')
+ }
+ $('#rotate').onclick=()=>{if(confirm(ru('Заменить ссылку? Подключённые устройства останутся.','Replace the link and keep current members?')))updateGroup('rotate',{})}
+ content.querySelectorAll('[data-member]').forEach(b=>b.onclick=()=>memberCard(members[Number(b.dataset.member)]))
 }
 const dbKey=family?'remiby.family.settings':'remiby.1', read=()=>JSON.parse(localStorage.getItem(dbKey)||'{"tasks":[],"goods":[],"sound":"system"}')
 let db=read(),en=db.lang==='en',locale=()=>en?'en-US':'ru-RU'
@@ -293,7 +366,7 @@ function buy(s,repeat=null){
  const name=productName(s);if(!name)return
  const match=db.goods.find(g=>!g.done&&norm(g.name)===norm(name))||db.goods.find(g=>norm(g.name)===norm(name))
  if(match&&!match.done)return toast(ru('Уже в списке','Already on your list'))
- if(match&&!invite){match.repeat=repeat;match.priority=shoppingLevel;match.done=0;match.used++;match.added=Date.now()}
+ if(match&&(!invite||access.edit&&access.complete)){match.repeat=repeat;match.priority=shoppingLevel;match.done=0;match.used++;match.added=Date.now()}
  else db.goods.push({repeat,priority:shoppingLevel,name,id:crypto.randomUUID(),done:0,used:1,added:Date.now()})
  shoppingLevel=0;product.value='';commit()
 }
@@ -312,7 +385,7 @@ function render(){
  const data=shop?db.goods:db.tasks,active=data.filter(r=>!r.done).sort((a,b)=>(b.priority||0)-(a.priority||0)||(shop?b.added-a.added:a.at-b.at)),done=data.filter(r=>r.done).sort((a,b)=>b.done-a.done)
  const holder=$(shop?'#shopping':'#reminders'),opened=holder.querySelector('details')?.open
  $(shop?'#st':'#rt').innerHTML='<button data-list="'+(shop?'goods':'tasks')+'">'+icon(shop?'bag':'bell')+(shop?ru('Покупки','Shopping'):ru('Напоминания','Reminders'))+'<span>'+active.length+'</span><i>›</i></button>'
- const row=r=>`<div class="row" data-id="${r.id}"><button data-check ${invite&&(!canFinish||r.done)?'disabled':''} aria-label="${r.done?ru('Вернуть','Restore'):ru('Отметить','Complete')} ${escapeHTML(r.name)}">${r.done?'✓':'<i class="circle"></i>'}</button>${shop?'<span class="food">'+food(r.name)+'</span>':''}<button class="item" ${invite?'disabled':''}>${escapeHTML(r.name)}${shop?'':'<small class="'+(!r.done&&r.at<Date.now()?'late':'')+'">'+timeIcon(r.at)+when(r)+'</small>'}${r.repeat?'<small>↻ '+repeatText(r.repeat)+'</small>':''}</button>${invite?'':r.done?'<button class="again" aria-label="'+ru('Повторить','Repeat')+'"><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 4 9l5 5M4 9h10a5 5 0 0 1 0 10h-3"/></svg></button>':fire(r.priority,r.id,r.name)}</div>`
+ const row=r=>`<div class="row" data-id="${r.id}"><button data-check ${invite&&(!canFinish||r.done&&!access.edit)?'disabled':''} aria-label="${r.done?ru('Вернуть','Restore'):ru('Отметить','Complete')} ${escapeHTML(r.name)}">${r.done?'✓':'<i class="circle"></i>'}</button>${shop?'<span class="food">'+food(r.name)+'</span>':''}<button class="item" ${invite&&(!access.edit&&!access.remove||r.done)?'disabled':''}>${escapeHTML(r.name)}${shop?'':'<small class="'+(!r.done&&r.at<Date.now()?'late':'')+'">'+timeIcon(r.at)+when(r)+'</small>'}${r.repeat?'<small>↻ '+repeatText(r.repeat)+'</small>':''}</button>${invite&&!access.edit?'':r.done&&invite&&!canFinish?'':r.done?'<button class="again" aria-label="'+ru('Повторить','Repeat')+'"><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 4 9l5 5M4 9h10a5 5 0 0 1 0 10h-3"/></svg></button>':fire(r.priority,r.id,r.name)}</div>`
  const empty=shop?ru('Список пуст','Your list is empty'):ru('Всё спокойно','All clear')
  if(shop&&location.hash==='#frequent'){
  const all=frequencies()
@@ -333,7 +406,7 @@ function render(){
  holder.onclick=e=>{
  const r=data.find(x=>x.id===e.target.closest('.row')?.dataset.id);if(!r)return
  if(r.done){
- if(invite)return
+ if(invite&&(!canFinish||!access.edit))return
  if(shop){if(data.some(g=>!g.done&&norm(g.name)===norm(r.name)))return toast(ru('Уже в списке','Already listed'));r.done=0;r.used++;r.added=Date.now();commit()}
  else{
  const d=new Date(r.at)
@@ -349,17 +422,28 @@ function render(){
  }
  return
  }
- if(invite&&(!canFinish||!e.target.closest('[data-check]')))return
+ if(invite&&!e.target.closest('[data-check]')&&!access.edit){
+ if(access.remove)deleteOnly(r,shop?'goods':'tasks')
+ return
+ }
+ if(invite&&!canFinish&&e.target.closest('[data-check]'))return
  if(e.target.closest('[data-check]')){
- if(!shop&&r.repeat&&!r.done){const before={...r};r.at=nextTime(r.at,r.repeat);r.fired=false;commit();toast(when(r),()=>{Object.assign(r,before);commit()});return}
+ if(!shop&&r.repeat&&!r.done){const before={...r};r.at=nextTime(r.at,r.repeat);r.fired=false;commit();if(invite)return;toast(when(r),()=>{Object.assign(r,before);commit()});return}
  const old=r.done;r.done=old?0:Date.now();if(shop&&r.done&&r.repeat)r.next=nextTime(r.done,r.repeat);commit()
+ if(invite)return
  toast(old?ru('Возвращено','Restored'):shop?ru('Куплено','Bought'):ru('Готово','Done'),()=>{r.done=old;commit()})
  }else if(e.target.closest('button,.food')){if(shop)buyModal(r);else edit(r)}
  }
  }
  suggest()
 }
-function remove(r,key){db[key]=db[key].filter(x=>x!==r);dialog.close();commit();toast(ru('Удалено','Deleted'),()=>{db[key].push(r);commit()})}
+function deleteOnly(r,key){
+ modal(ru('Удалить запись?','Delete item?'),'<p>'+escapeHTML(r.name)+'</p><button id="drop" class="wide danger">'+ru('Удалить','Delete')+'</button>')
+ $('#drop').onclick=()=>remove(r,key)
+}
+function remove(r,key){
+ if(invite&&!access.remove)return
+ db[key]=db[key].filter(x=>x!==r);dialog.close();commit();if(invite)return;toast(ru('Удалено','Deleted'),()=>{db[key].push(r);commit()})}
 const units=['day','week','month','year']
 const unitNames=()=>en?['days','weeks','months','years']:['дн.','нед.','мес.','г.']
 function repeatText(rule){
@@ -488,6 +572,7 @@ function buyModal(r){
  $('#save').onclick=submit
  field.oninput=fill
  field.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();submit()}}
+ if(r&&invite&&!access.remove)$('#remove').hidden=true
  if(r)$('#remove').onclick=()=>remove(r,'goods')
  fill()
  field.insertAdjacentHTML('afterend','<button id="mic" aria-label="'+ru('Голосовой ввод','Voice input')+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/></svg></button><small id="speech"></small>')
@@ -650,7 +735,7 @@ function edit(r){
  content.append(group)
  }
  }
- if(r?.id){$('#erase').onclick=()=>remove(r,'tasks')}
+ if(r?.id){if(invite&&!access.remove)$('#erase').hidden=true;$('#erase').onclick=()=>remove(r,'tasks')}
  $('#save').onclick=()=>{
  if(!input.value.trim()||at<=Date.now())return refresh()
  const duplicate=db.tasks.find(x=>!x.done&&x.id!==r?.id&&x.at===at&&norm(x.name)===norm(parsed?.name||input.value))
@@ -733,24 +818,21 @@ function tick(){
  commit();for(const r of due)ring(r)
 }
 function settings(){
- modal(ru('Настройки','Settings'),`<label>Язык / Language<select id="lang"><option value="ru">Русский</option><option value="en">English</option></select></label>
- <button class="wide" id="familyOption">${ru('Семейный список','Family list')}</button>
- <label><input type="checkbox" id="alerts"> ${ru('Напоминать на этом устройстве','Remind on this device')}</label>
+ modal(ru('Настройки','Settings'),`<div class="preferences">
+ <button class="familyOption" id="familyOption">${familyIcon}<span>${ru('Семейный список','Family list')}</span><i>›</i></button>
+ <div class="prefGroup"><h3>${ru('Уведомления','Notifications')}</h3>
+  <label><input type="checkbox" id="alerts"> ${ru('Напоминать на этом устройстве','Remind on this device')}</label>
  <button class="wide" id="permission">${permitted()?ru('Уведомления включены','Notifications enabled'):ru('Включить уведомления','Enable notifications')}</button>
- <label>${ru('Звук','Sound')}<select id="sound"><option value="system">${'Remiby'}</option><option value="soft">${ru('Мягкий звон','Soft chime')}</option><option value="silent">${ru('Без звука','Silent')}</option></select></label>
+ <small id="status"></small><small>${ru('Сигнал работает, пока приложение активно.','Alerts run while the app is active.')}</small></div>
+ <div class="prefGroup"><h3>${ru('Звуковой сигнал','Alarm')}</h3><label>${ru('Звук','Sound')}<select id="sound"><option value="system">${'Remiby'}</option><option value="soft">${ru('Мягкий звон','Soft chime')}</option><option value="silent">${ru('Без звука','Silent')}</option></select></label>
  <label>${ru('Длительность','Duration')}<select id="duration"><option value="short">${ru('Короткий · 3 секунды','Short · 3 seconds')}</option><option value="long">${ru('Длинный · 30 секунд','Long · 30 seconds')}</option><option value="loop">${ru('Пока не выключу','Until stopped')}</option></select></label><button id="test" class="wide">${ru('Проверить сигнал','Test alert')}</button>
- <p id="status"></p><p>${ru('Напоминания срабатывают, пока приложение активно. ','Alerts run while the app is active. ')}</p>
- <p>${family?ru('Список общий. Настройки сигнала действуют только на этом устройстве.','Shared list. Sound settings are local.'):ru('Списки и история хранятся в этом браузере.','Lists and history are stored in this browser.')}</p>
- <button class="wide" id="install">${ru('Установить Remiby','Install Remiby')}</button><small id="help"></small>`)
+ </div><div class="prefGroup"><h3>${ru('Приложение','App')}</h3><label>${ru('Язык','Language')}<select id="lang"><option value="ru">Русский</option><option value="en">English</option></select></label>
+  <button class="wide" id="install">${ru('Установить Remiby','Install Remiby')}</button><small id="help"></small></div></div>`)
  $('#lang').value=en?'en':'ru';$('#lang').onchange=e=>{db.lang=e.target.value;en=db.lang==='en';commit();settings()}
  $('#duration').value=db.duration||'loop';$('#duration').onchange=e=>{db.duration=e.target.value;commit()};$('#sound').value=db.sound;$('#sound').onchange=e=>{db.sound=e.target.value;commit()}
- $('#familyOption').onclick=()=>{if(family)familyMenu();else{
- modal(ru('Семья','Family'),'<button class="wide primary" id="openFamily">'+ru('Открыть семейный список','Open family list')+'</button><button class="wide" id="sendList">'+ru('Скопировать активные записи в семью','Copy active items to family')+'</button><small>'+ru('Участники увидят копии. История и личные записи останутся здесь.','Members see copies. History and personal items stay here.')+'</small>')
- $('#openFamily').onclick=()=>location.href=familyOrigin+'/family#own'
- $('#sendList').onclick=()=>{transfer=window.open(familyOrigin+'/family#import','_blank');if(!transfer)alert(ru('Разрешите открытие новой вкладки','Allow popups'))}
- }}
+ $('#familyOption').onclick=()=>family?familyMenu():personalFamily()
  $('#alerts').checked=!db.muted;$('#alerts').onchange=e=>{db.muted=!e.target.checked;commit()}
- $('#permission').disabled=permitted()
+ $('#permission').hidden=permitted()
  $('#permission').onclick=async()=>{
  try{if(window.Notification&&await Notification.requestPermission()==='granted')return settings()}catch{}
  $('#status').textContent=ru('Проверьте разрешения сайта в браузере или установите приложение.','Check site permissions or install the app.')

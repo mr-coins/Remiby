@@ -206,3 +206,37 @@ body[data-view=frequent] .columns{display:block}
 body[data-view=frequent] .columns section:first-child{display:none}
 body[data-view=frequent] section{cursor:auto}
 @media(max-width:355px){.heading .tools button,.heading .tools #cycle,.heading .tools .fire{width:36px}.heading .tools+#closeModal{width:32px}.orderHead b{font-size:13px}}
+body[data-scope=tasks] #buyNow,body[data-scope=tasks] .columns section:last-child,body[data-scope=goods] #create,body[data-scope=goods] .columns section:first-child{display:none}
+body:is([data-scope=tasks],[data-scope=goods]) :is(.intro,.columns){grid-template-columns:1fr}
+.preferences{display:grid;gap:16px}
+.prefGroup{padding-top:14px;border-top:1px solid var(--line);display:grid;gap:8px}
+.prefGroup h3,.setup h3,.inviteCard h3,.profile h3{margin:0 0 5px;font-size:16px;letter-spacing:-.25px}
+.prefGroup .wide,.prefGroup select,.prefGroup label{margin:0}
+.prefGroup label,.rights label{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:42px;font-size:14px}
+.prefGroup label:has(#alerts){flex-direction:row-reverse}
+.prefGroup select{width:59%;padding:11px 6px}
+.prefGroup button,.person,.familyOption{font-size:15px}
+.preferences small:empty,#copied:empty,#rotation:empty{display:none}
+.preferences input[type=checkbox],.rights input[type=checkbox]{appearance:none;box-sizing:border-box;border:0;position:relative;flex:none;width:42px;height:26px;border-radius:20px;background:#ccd1da;padding:0;margin:0;cursor:pointer}
+.preferences input[type=checkbox]:checked,.rights input[type=checkbox]:checked{background:#404967}
+.preferences input[type=checkbox]:before,.rights input[type=checkbox]:before{content:"";position:absolute;width:20px;height:20px;left:3px;top:3px;border-radius:50%;background:white;box-shadow:0 1px 4px #161a2930}
+.preferences input[type=checkbox]:checked:before,.rights input[type=checkbox]:checked:before{left:19px}
+.rights input:indeterminate:before{left:11px}
+.familyOption,.person{width:100%;display:flex;align-items:center;text-align:left;gap:12px;padding:15px}
+.familyOption i,.person i{font:24px Arial;margin-left:auto;color:var(--muted)}
+.person{border-radius:0;border-bottom:1px solid var(--line);background:none;padding:12px 3px;overflow-wrap:anywhere}
+.person span:first-child{display:grid;place-items:center;background:var(--soft);font-size:24px;width:44px;height:44px;border-radius:16px;flex:none}
+.person small{font-size:12px;margin-top:4px}
+.setup,.noPeople{background:var(--soft);border-radius:18px;padding:18px;margin:12px 0;text-align:center}
+.setup p,.noPeople{font-size:14px;line-height:1.5;color:var(--dim)}
+.groupIcon svg{width:38px;height:38px;margin:4px auto 12px}
+.inviteCard{padding:14px 0 10px}
+#url,#memberName{width:100%;margin:8px 0 4px}
+#url{font-size:14px;color:var(--dim);text-overflow:ellipsis}
+#copied,.profile small{margin:6px 0}
+.faces{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin:8px 0 16px}
+.faces button{padding:0;font-size:22px;min-height:44px}
+.rights{margin:14px 0 6px}
+.rights label{border-top:1px solid var(--line);min-height:48px}
+.rights label:first-child{font-weight:650}
+@media(max-width:350px){.prefGroup label{font-size:13px}.prefGroup select{width:55%}.faces{grid-template-columns:repeat(4,1fr)}}
