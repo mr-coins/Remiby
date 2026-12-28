@@ -1,21 +1,23 @@
-const glyph = path =>
+const glyph = (path) =>
   '<svg width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" fill="none" stroke-linecap="round" stroke-linejoin="round">' +
   path +
   '</svg>'
-const planGlyph = glyph('<path d="m3 18 12-12 3 3L6 21zM12 9l3 3M6 2v6M3 5h6M19 14v6m-3-3h6M20 2v3m-1.5-1.5h3"/>')
+const planGlyph = glyph(
+  '<path d="m3 18 12-12 3 3L6 21zM12 9l3 3M6 2v6M3 5h6M19 14v6m-3-3h6M20 2v3m-1.5-1.5h3"/>'
+)
 const todoGlyph = glyph('<rect x="3" y="3" width="18" height="18" rx="5"/><path d="m7.5 12 3 3 6-6"/>')
 const voiceGlyph = glyph(
   '<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/>'
 )
 const kinds = ['reminder', 'good', 'todo'],
   sections = ['reminder', 'good']
-const kindTitle = k =>
+const kindTitle = (k) =>
   k === 'good'
     ? ru('Покупки', 'Shopping')
     : k === 'todo'
       ? ru('Без даты', 'No date')
       : ru('Напоминания', 'Reminders')
-const stamp = t => {
+const stamp = (t) => {
   const d = new Date(t)
   return [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join('-') + 'T' + clock(t)
 }
@@ -36,13 +38,17 @@ function allowedKind(k) {
 }
 // Infer restocking only for known products. A meeting or a holiday can end too.
 function spokenPurchase(text) {
-  const s = text.trim().replace(/[.!?,]+$/, '')
+  const s = text
+    .trim()
+    .replace(/[.!?,]+$/, '')
     .replace(/^(?:(?:так|ну|мне|нам|надо|нужно|ещ[её]|будет|пожалуйста)\s+)+/i, '')
   if (/(^|\s)(?:не|уже|напомни|проверить|попросить|узнать|когда|если|ли)(?=\s|$)/i.test(s)) return
   const depleted = '(?:за)?кончил(?:ись|ся|ась|ось)'
   const stock = s.replace(/^у\s+\S+\s+/i, '')
-  const shortage = stock.match(new RegExp('^(?:' + depleted + '|нет больше|больше нет|заканчиваются|заканчивается)\\s+(.+)$','i')) ||
-    stock.match(new RegExp('^(.+?)\\s+(?:' + depleted + '|заканчиваются|заканчивается)$','i'))
+  const shortage =
+    stock.match(
+      new RegExp('^(?:' + depleted + '|нет больше|больше нет|заканчиваются|заканчивается)\\s+(.+)$', 'i')
+    ) || stock.match(new RegExp('^(.+?)\\s+(?:' + depleted + '|заканчиваются|заканчивается)$', 'i'))
   const end = s.match(/^(.+?)\s+(?:купить|докупить|приобрести|купи)$/i)
   if (!shortage && !end) return
   let name = (shortage || end)[1]
@@ -57,7 +63,10 @@ function localPlan(raw) {
   const out = []
   let shopping = false
   // A pause before a notification preference does not start a new entry.
-  raw = raw.replace(/,\s*(?=(?:без звука|тихо|без уведомления|(?:напомни(?:ть)? )?за \d+ (?:минут[уы]?|час[аов]*))\s*(?:[,;.!?]|$))/gi, ' ')
+  raw = raw.replace(
+    /,\s*(?=(?:без звука|тихо|без уведомления|(?:напомни(?:ть)? )?за \d+ (?:минут[уы]?|час[аов]*))\s*(?:[,;.!?]|$))/gi,
+    ' '
+  )
   for (let phrase of raw.split(
     /(?:[;\n!?]+|\.(?!\d)|,\s*(?!\d)|\s+(?:а потом|потом|затем|а ещё|а еще|и|and|then)\s+)/i
   )) {
@@ -97,7 +106,9 @@ function localPlan(raw) {
     const action = time?.name || text,
       product = productName(action)
     const explicit = /^(напомни|remind)/i.test(clean)
-    const verb = /^[а-яё]+(?:ть|ться|ти|чь)\s|^(call|clean|wash|pay|check|send|fix|visit|book)\s/i.test(action)
+    const verb = /^[а-яё]+(?:ть|ться|ти|чь)\s|^(call|clean|wash|pay|check|send|fix|visit|book)\s/i.test(
+      action
+    )
     const inferred = !explicit && spokenPurchase(action)
     shopping = !explicit && (inferred || action !== product || (shopping && !time && !verb && !rule))
     if (shopping && product) {
@@ -119,7 +130,7 @@ function localPlan(raw) {
 }
 function modelPlan(items) {
   if (!Array.isArray(items) || !items.length || items.length > 150) throw Error()
-  return items.map(x => {
+  return items.map((x) => {
     if (x && ['remove', 'done', 'edit', 'restore'].includes(x.op)) {
       const q = String(x.target || x.name || '').trim()
       if (!q) throw Error()
@@ -135,7 +146,12 @@ function modelPlan(items) {
       if (typeof x.person === 'string') change.person = x.person
       if (x.personal === true) change.personal = true
       if (x.stopRepeat === true) change.repeat = null
-      if (units.includes(x.repeat?.unit) && Number.isInteger(x.repeat.n) && x.repeat.n > 0 && x.repeat.n <= 999)
+      if (
+        units.includes(x.repeat?.unit) &&
+        Number.isInteger(x.repeat.n) &&
+        x.repeat.n > 0 &&
+        x.repeat.n <= 999
+      )
         change.repeat = { unit: x.repeat.unit, n: x.repeat.n }
       return matchOperation(x.op, q, change)
     }
@@ -156,13 +172,18 @@ function modelPlan(items) {
       else r.at = 0
     }
     r.priority = [1, 2].includes(+x.priority) ? +x.priority : 0
-    if (units.includes(x.repeat?.unit) && Number.isInteger(+x.repeat.n) && +x.repeat.n > 0 && +x.repeat.n <= 999)
+    if (
+      units.includes(x.repeat?.unit) &&
+      Number.isInteger(+x.repeat.n) &&
+      +x.repeat.n > 0 &&
+      +x.repeat.n <= 999
+    )
       r.repeat = { unit: x.repeat.unit, n: +x.repeat.n }
     if (typeof x.person === 'string' && x.person.trim()) {
       const options =
         family && !invite && !r.private
-          ? eligible(x.kind === 'good').filter(m =>
-              [m.name, faceNames()[m.avatar]].some(n => n && norm(n) === norm(x.person))
+          ? eligible(x.kind === 'good').filter((m) =>
+              [m.name, faceNames()[m.avatar]].some((n) => n && norm(n) === norm(x.person))
             )
           : []
       if (options.length === 1) r.assignee = options[0].id
@@ -174,17 +195,20 @@ function modelPlan(items) {
 function openPlan(value = '') {
   modal(
     ru('AI-планировка', 'AI planning'),
-    '<div class="composer"><textarea maxlength="5000" rows="6" id="thought" aria-label="' +
+    '<div class="composer"><textarea maxlength="5000" rows="4" id="thought" aria-label="' +
       ru('Ваши планы', 'Your plans') +
       '" placeholder="' +
       ru('Расскажи, что задумал…', 'Tell me your plans…') +
       '"></textarea><button id="dictate">' +
       voiceGlyph +
       ru('Надиктовать', 'Dictate') +
-      '</button></div><p id="planStatus" role="status"></p><button id="analyze" class="wide primary">' +
-      planGlyph +
-      (aiKey() ? ru('Разобрать с AI', 'Plan with AI') : ru('Разобрать на устройстве', 'Plan on device')) +
-      '</button><div class="planExtras"><button class="plain" id="offlinePlan">' +
+      '</button><p id="planStatus" role="status"></p><button id="analyze" aria-label="' +
+      ru('Отправить', 'Send') +
+      '">' +
+      glyph('<path d="M12 20V4m-7 7 7-7 7 7"/>') +
+      '</button></div><div class="planExtras"><span class="engine">' +
+      (aiKey() ? 'OpenRouter' : ru('На устройстве', 'On device')) +
+      '</span><button class="plain" id="offlinePlan">' +
       (aiKey() ? ru('На устройстве', 'On device') : ru('Подключить личный AI', 'Connect personal AI')) +
       '</button><button id="aiInfo" aria-expanded="false" aria-label="' +
       ru('Об обработке', 'About processing') +
@@ -202,23 +226,29 @@ function openPlan(value = '') {
     go = $('#analyze'),
     info = $('#planStatus'),
     offline = $('#offlinePlan')
-  $('#aiInfo').onclick = e => {
+  $('#aiInfo').onclick = (e) => {
     const info = $('.privacy')
     info.hidden = !info.hidden
     e.currentTarget.setAttribute('aria-expanded', !info.hidden)
   }
   field.value = value
   const toggle = () => {
-    go.disabled = offline.disabled = !field.value.trim() || field.readOnly
+    go.disabled = !field.value.trim() || field.readOnly
+    offline.disabled = field.readOnly || (!!aiKey() && go.disabled)
   }
-  field.oninput = toggle
+  field.oninput = () => {
+    info.textContent = ''
+    toggle()
+  }
   toggle()
   const abort = new AbortController()
   dialog.addEventListener('close', () => abort.abort(), { once: true })
-  bindVoice(field, mic, info, toggle, abort.signal)
-  const process = async ai => {
+  bindVoice(field, mic, info, toggle, abort.signal, () => go.click())
+  const process = async (ai) => {
     const text = field.value.trim()
     if (!text) return
+    if (field.readOnly || field.disabled) return
+    $('#autoPlan').disabled = true
     go.disabled = offline.disabled = mic.disabled = field.disabled = true
     info.textContent = ru('Разбираю планы…', 'Organizing…')
     let items,
@@ -271,7 +301,13 @@ function reviewPlan(rows, existing = null, raw = '', fallback = false, provider 
   const editOnly = !!existing
   const esc = escapeHTML
   const choice = (value, label, selected) =>
-    '<option value="' + esc(value) + '" ' + (value === selected ? 'selected' : '') + '>' + esc(label) + '</option>'
+    '<option value="' +
+    esc(value) +
+    '" ' +
+    (value === selected ? 'selected' : '') +
+    '>' +
+    esc(label) +
+    '</option>'
   modal(
     editOnly ? ru('Изменить', 'Edit') : ru('Ваш план', 'Your plan'),
     '<div class="review">' +
@@ -288,7 +324,9 @@ function reviewPlan(rows, existing = null, raw = '', fallback = false, provider 
           '</button></details>'
         : '') +
       '<div id="drafts"></div>' +
-      (!editOnly ? '<button id="oneMore" class="plain">＋ ' + ru('Ещё запись', 'Add item') + '</button>' : '') +
+      (!editOnly
+        ? '<button id="oneMore" class="plain">＋ ' + ru('Ещё запись', 'Add item') + '</button>'
+        : '') +
       '</div><div class="planFoot"><small role="alert" id="issue"></small><button class="primary wide" id="keep"></button></div>'
   )
   let expanded = raw ? null : rows[0]
@@ -327,10 +365,13 @@ function reviewPlan(rows, existing = null, raw = '', fallback = false, provider 
               : item.event
                 ? ru('Событие', 'Event')
                 : kindTitle(kind),
-          kind === 'reminder' && at ? (item.minutes || item.week ? '≈ ' : '') + planTime({ ...item, at }) : '',
+          kind === 'reminder' && at
+            ? (item.minutes || item.week ? '≈ ' : '') + planTime({ ...item, at })
+            : '',
           kind === 'reminder' && signalLabel({ ...item, ...r.change }),
           r.change?.signal === 'ring' && ru('Со звуком', 'Sound'),
-          item.parent && rows.find(v => v.uid === item.parent && !v.skip && v.private === item.private)?.name,
+          item.parent &&
+            rows.find((v) => v.uid === item.parent && !v.skip && v.private === item.private)?.name,
           r.change?.qty || item.qty,
           item.repeat && repeatText(item.repeat),
           family && ((c ? c.private : r.private) ? ru('Моё', 'Private') : ru('Общее', 'Shared')),
@@ -399,8 +440,8 @@ function reviewPlan(rows, existing = null, raw = '', fallback = false, provider 
         'kind',
         ru('Раздел', 'Category'),
         sections
-          .filter(k => perms || allowedKind(k))
-          .map(k => choice(k, kindTitle(k), listKind(r.kind)))
+          .filter((k) => perms || allowedKind(k))
+          .map((k) => choice(k, kindTitle(k), listKind(r.kind)))
           .join('')
       )
       const scope =
@@ -408,8 +449,9 @@ function reviewPlan(rows, existing = null, raw = '', fallback = false, provider 
           ? select(
               'private',
               ru('Список', 'List'),
-              (allowedKind(r.kind) ? choice('shared', ru('Общее', 'Shared'), r.private ? '' : 'shared') : '') +
-                choice('mine', ru('Моё', 'Mine'), r.private ? 'mine' : '')
+              (allowedKind(r.kind)
+                ? choice('shared', ru('Общее', 'Shared'), r.private ? '' : 'shared')
+                : '') + choice('mine', ru('Моё', 'Mine'), r.private ? 'mine' : '')
             )
           : ''
       const remove = !existing || r.private || !invite || access.remove
@@ -434,7 +476,9 @@ function reviewPlan(rows, existing = null, raw = '', fallback = false, provider 
           : '') +
         '</div>' +
         (timed
-          ? '<input data-p="at" aria-label="' + ru('Дата и время', 'Date and time') + '" type="datetime-local">'
+          ? '<input data-p="at" aria-label="' +
+            ru('Дата и время', 'Date and time') +
+            '" type="datetime-local">'
           : '') +
         '<div class="draftMeta">' +
         select(
@@ -477,7 +521,9 @@ function reviewPlan(rows, existing = null, raw = '', fallback = false, provider 
               'assignee',
               ru('Ответственный', 'Assignee'),
               choice('', ru('Без назначения', 'Unassigned'), r.assignee) +
-                [{ id: 'owner' }, ...eligible(good)].map(m => choice(m.id, person(m.id).name, r.assignee)).join('')
+                [{ id: 'owner' }, ...eligible(good)]
+                  .map((m) => choice(m.id, person(m.id).name, r.assignee))
+                  .join('')
             )
           : '') +
         '</div>'
@@ -486,7 +532,7 @@ function reviewPlan(rows, existing = null, raw = '', fallback = false, provider 
         card.querySelector('.draftLine').after(controls)
       }
       if (existing?.event) {
-        const children = (r.private ? personal : db).goods.filter(g => g.parent === existing.id)
+        const children = (r.private ? personal : db).goods.filter((g) => g.parent === existing.id)
         for (const child of children) {
           const b = document.createElement('button')
           b.type = 'button'
@@ -511,14 +557,14 @@ function reviewPlan(rows, existing = null, raw = '', fallback = false, provider 
             '"></label></div>'
         )
       if (timed) {
-        card.querySelector('[data-event]').onchange = e => (r.event = e.target.checked)
-        card.querySelector('[data-minutes]').oninput = e =>
+        card.querySelector('[data-event]').onchange = (e) => (r.event = e.target.checked)
+        card.querySelector('[data-minutes]').oninput = (e) =>
           (r.minutes = Math.max(0, Math.min(720, Math.round(+e.target.value))))
       }
       if (good) {
         const events = [
-          ...rows.filter(v => v.event && v.uid && v.private === r.private && !v.skip),
-          ...(r.private ? personal : db).tasks.filter(v => v.event && !v.done)
+          ...rows.filter((v) => v.event && v.uid && v.private === r.private && !v.skip),
+          ...(r.private ? personal : db).tasks.filter((v) => v.event && !v.done)
         ]
         if (events.length) {
           const selectEvent = document.createElement('select')
@@ -572,7 +618,7 @@ function reviewPlan(rows, existing = null, raw = '', fallback = false, provider 
           draw()
         }
     })
-    const count = rows.filter(r => !r.skip).length
+    const count = rows.filter((r) => !r.skip).length
     save.textContent = ru('Сохранить', 'Save') + (editOnly ? '' : ' · ' + count)
     save.disabled = !count
   }
@@ -603,7 +649,7 @@ function reviewPlan(rows, existing = null, raw = '', fallback = false, provider 
     }
     for (const [i, r] of rows.entries()) {
       if (r.skip) continue
-      const bad = message => {
+      const bad = (message) => {
         warn.textContent = i + 1 + ' · ' + message
         host.children[i].scrollIntoView({ block: 'nearest' })
       }
@@ -619,7 +665,7 @@ function reviewPlan(rows, existing = null, raw = '', fallback = false, provider 
           note(r.q || [r.name || raw, r.qty].filter(Boolean).join(' '))
           continue
         }
-        if (changes.some(v => v.c.item === c.item)) {
+        if (changes.some((v) => v.c.item === c.item)) {
           if (!raw) return bad(ru('Выберите одно действие.', 'Choose just one change per item.'))
           note(r.q || [r.name || raw, r.qty].filter(Boolean).join(' '))
           continue
@@ -644,7 +690,7 @@ function reviewPlan(rows, existing = null, raw = '', fallback = false, provider 
           entry &&
           !entry.done &&
           c.source[c.key].some(
-            v => v !== c.item && !v.done && norm(v.name) === norm(entry.name) && v.at === entry.at
+            (v) => v !== c.item && !v.done && norm(v.name) === norm(entry.name) && v.at === entry.at
           )
         ) {
           if (!raw) return bad(ru('Уже есть', 'Already listed'))
@@ -701,8 +747,8 @@ function reviewPlan(rows, existing = null, raw = '', fallback = false, provider 
       if (
         good &&
         r.parent &&
-        (target.tasks.some(t => t.id === r.parent && t.event) ||
-          rows.some(t => t.uid === r.parent && t.event && !t.skip && t.private === r.private))
+        (target.tasks.some((t) => t.id === r.parent && t.event) ||
+          rows.some((t) => t.uid === r.parent && t.event && !t.skip && t.private === r.private))
       )
         entry.parent = r.parent
       if (good)
@@ -712,8 +758,11 @@ function reviewPlan(rows, existing = null, raw = '', fallback = false, provider 
           used: existing?.used || 1
         })
       else Object.assign(entry, { at: timed ? r.at : 0, ...(!timed ? { todo: true } : {}), fired: false })
-      const same = x => x !== existing && !x.done && norm(x.name) === norm(entry.name) && x.at === entry.at
-      if (target[key].some(same) || pending.some(p => p.target === target && p.key === key && same(p.entry))) {
+      const same = (x) => x !== existing && !x.done && norm(x.name) === norm(entry.name) && x.at === entry.at
+      if (
+        target[key].some(same) ||
+        pending.some((p) => p.target === target && p.key === key && same(p.entry))
+      ) {
         if (raw) continue
         if (!raw) return bad(ru('Уже в списке', 'Duplicate. Rename or remove it.'))
         note(r.q || [r.name || raw, r.qty].filter(Boolean).join(' '))
@@ -730,7 +779,7 @@ function reviewPlan(rows, existing = null, raw = '', fallback = false, provider 
       else list.splice(idx, 1)
     }
     for (const { target, key, entry, kind } of pending) {
-      if (existing) for (const k of ['goods', 'tasks']) target[k] = target[k].filter(x => x !== existing)
+      if (existing) for (const k of ['goods', 'tasks']) target[k] = target[k].filter((x) => x !== existing)
       target[key].push(entry)
       if (family) {
         setSection(kind, target === personal ? 2 : 0)
@@ -743,10 +792,11 @@ function reviewPlan(rows, existing = null, raw = '', fallback = false, provider 
       editOnly || invite
         ? null
         : () => {
-            for (const { target, key, entry } of pending) target[key] = target[key].filter(v => v.id !== entry.id)
+            for (const { target, key, entry } of pending)
+              target[key] = target[key].filter((v) => v.id !== entry.id)
             for (const { c, entry, idx } of backups.reverse()) {
               const arr = c.source[c.key],
-                index = arr.findIndex(v => v.id === c.item.id)
+                index = arr.findIndex((v) => v.id === c.item.id)
               if (index >= 0 && entry) arr[index] = c.item
               else if (index < 0 && !entry) arr.splice(idx, 0, c.item)
             }
@@ -757,7 +807,7 @@ function reviewPlan(rows, existing = null, raw = '', fallback = false, provider 
   draw()
 }
 
-const actionLabel = op =>
+const actionLabel = (op) =>
   ({
     remove: ru('Убрать', 'Remove'),
     done: ru('Выполнить', 'Complete'),
@@ -784,7 +834,7 @@ function terms(text) {
   return norm(text)
     .split(/[^\p{L}\d]+/u)
     .filter(
-      s =>
+      (s) =>
         s.length > 2 &&
         ![
           'уже',
@@ -807,18 +857,20 @@ function terms(text) {
           'пожалуйста'
         ].includes(s)
     )
-    .map(s => s.replace(/(?:ить|ать|еть|ться|ила|или|ала|али|ую|ой|ка|ку|ки|ов|ам|ы|а|и|у|е|я|ю|ь|л|s)$/, ''))
+    .map((s) =>
+      s.replace(/(?:ить|ать|еть|ться|ила|или|ала|али|ую|ой|ка|ку|ки|ов|ам|ы|а|и|у|е|я|ю|ь|л|s)$/, '')
+    )
 }
 function matchOperation(op, q, x = {}) {
   const words = terms(q)
   const candidates = catalog().filter(
-    c => (op === 'restore' ? !!c.item.done : !c.item.done) && (!x.personal || c.private)
+    (c) => (op === 'restore' ? !!c.item.done : !c.item.done) && (!x.personal || c.private)
   )
   const scored = candidates
-    .map(c => {
+    .map((c) => {
       const w = terms(c.item.name)
-      const hits = w.filter(s =>
-        words.some(t => s === t || (Math.min(s.length, t.length) >= 4 && s.slice(0, 4) === t.slice(0, 4)))
+      const hits = w.filter((s) =>
+        words.some((t) => s === t || (Math.min(s.length, t.length) >= 4 && s.slice(0, 4) === t.slice(0, 4)))
       ).length
       return { ...c, score: norm(q) === norm(c.item.name) ? 100 : hits }
     })
@@ -867,7 +919,7 @@ function opCard(row, card, drop, draw) {
   const c = row.choices[row.selected],
     x = row.change
   const esc = escapeHTML
-  const scope = c => (family ? (c.private ? ru('Моё · ', 'Mine · ') : ru('Общее · ', 'Shared · ')) : '')
+  const scope = (c) => (family ? (c.private ? ru('Моё · ', 'Mine · ') : ru('Общее · ', 'Shared · ')) : '')
   card.innerHTML =
     '<div class="draftHead"><b>' +
     actionLabel(row.op) +
@@ -901,7 +953,7 @@ function opCard(row, card, drop, draw) {
       .join('') +
     '</select>'
   card.querySelector('.discard').onclick = drop
-  card.querySelector('.target').onchange = e => {
+  card.querySelector('.target').onchange = (e) => {
     row.selected = Number(e.target.value)
     draw()
   }
@@ -922,7 +974,10 @@ function opCard(row, card, drop, draw) {
         '</p>'
     )
   if (!permittedChange(c, row.op)) {
-    card.insertAdjacentHTML('beforeend', '<small>' + ru('Недостаточно прав', 'Permission required') + '</small>')
+    card.insertAdjacentHTML(
+      'beforeend',
+      '<small>' + ru('Недостаточно прав', 'Permission required') + '</small>'
+    )
     return
   }
   if (row.op === 'remove')
@@ -953,7 +1008,12 @@ function opCard(row, card, drop, draw) {
   if (c.kind === 'good') input('qty', 'text', x.qty ?? old.qty ?? '', ru('Количество', 'Quantity'))
   if (c.kind === 'reminder' || (c.kind === 'todo' && x.at)) {
     const t = typeof x.at === 'string' ? Date.parse(x.at) : x.at
-    input('at', 'datetime-local', t ? stamp(t) : old.at ? stamp(old.at) : '', ru('Дата и время', 'Date and time'))
+    input(
+      'at',
+      'datetime-local',
+      t ? stamp(t) : old.at ? stamp(old.at) : '',
+      ru('Дата и время', 'Date and time')
+    )
   }
   if (c.kind !== 'good') {
     const pref = {
@@ -988,9 +1048,9 @@ function opCard(row, card, drop, draw) {
     const options = [{ id: 'owner' }, ...eligible(c.kind === 'good')]
     for (const m of options) who.add(new Option(person(m.id).name, m.id))
     const matches = options.filter(
-      m =>
+      (m) =>
         x.person &&
-        [person(m.id).name, faceNames()[person(m.id).avatar]].some(v => v && norm(v) === norm(x.person))
+        [person(m.id).name, faceNames()[person(m.id).avatar]].some((v) => v && norm(v) === norm(x.person))
     )
     who.value = x.assignee ?? (matches.length === 1 ? matches[0].id : old.assignee || '')
     x.assignee = who.value
@@ -1069,7 +1129,7 @@ function prepareDraft(items, text, cloud = false) {
       if (
         payment &&
         (/деньги|грив|грн|рубл|долг/i.test(r.q) ||
-          (r.op === 'restore' && terms(r.q).some(t => norm(payment).includes(t))))
+          (r.op === 'restore' && terms(r.q).some((t) => norm(payment).includes(t))))
       )
         continue
       if (!c || !permittedChange(c, r.op)) {
@@ -1087,7 +1147,13 @@ function prepareDraft(items, text, cloud = false) {
       }
       r.name = r.name.replace(/^(?:я хочу|хочу|мне нужно|мне надо)\s+/i, '') || r.name
       if (r.kind === 'reminder') day = r.at
-      if (!cloud && day && r.kind === 'todo' && /^заказать\s/i.test(r.name) && /[,и]\s*заказать/i.test(text)) {
+      if (
+        !cloud &&
+        day &&
+        r.kind === 'todo' &&
+        /^заказать\s/i.test(r.name) &&
+        /[,и]\s*заказать/i.test(text)
+      ) {
         r.kind = 'reminder'
         r.at = day
       }
@@ -1095,21 +1161,22 @@ function prepareDraft(items, text, cloud = false) {
         !cloud &&
         r.kind === 'good' &&
         /заказать\s/i.test(text) &&
-        terms(r.name).some(t => norm(text.split(/заказать\s/i)[1].split(/[.,!]/)[0]).includes(t))
+        terms(r.name).some((t) => norm(text.split(/заказать\s/i)[1].split(/[.,!]/)[0]).includes(t))
       ) {
         r.kind = day ? 'reminder' : 'todo'
         r.name = 'Заказать ' + r.name
         r.at = day || 0
       }
       if (!r.name.trim() || /^(хочу|мне нужно|я хочу|там|надо|и|я)$/i.test(r.name.trim())) continue
-      if (out.some(x => !x.op && x.kind === r.kind && norm(x.name) === norm(r.name) && x.qty === r.qty)) continue
+      if (out.some((x) => !x.op && x.kind === r.kind && norm(x.name) === norm(r.name) && x.qty === r.qty))
+        continue
     }
     out.push(r)
   }
-  if (payment && !out.some(r => r.name === payment)) out.push({ ...seed('todo'), name: payment })
+  if (payment && !out.some((r) => r.name === payment)) out.push({ ...seed('todo'), name: payment })
   return out.length ? out : [{ ...seed('todo'), name: text }]
 }
-function bindVoice(field, mic, info, toggle, signal) {
+function bindVoice(field, mic, info, toggle, signal, submit) {
   const Speech = window.SpeechRecognition || window.webkitSpeechRecognition
   const recorder = !!(
     aiKey() &&
@@ -1119,12 +1186,27 @@ function bindVoice(field, mic, info, toggle, signal) {
   )
   const write = document.createElement('button')
   write.id = 'typePlan'
-  write.textContent = ru('Написать', 'Type')
-  mic.after(write)
   const voice = document.createElement('div')
   voice.className = 'voiceTools'
-  field.before(voice)
-  voice.append(mic, write)
+  const auto = document.createElement('button')
+  auto.id = 'autoPlan'
+  auto.innerHTML = glyph('<path d="M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4"/>') + ru('Авто', 'Auto')
+  auto.ariaLabel = ru('Авторазбор после паузы', 'Plan automatically after a pause')
+  auto.hidden = !Speech
+  field.after(info, voice)
+  voice.append(auto, write, mic, $('#analyze'))
+  write.innerHTML = glyph(
+    '<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 10h.1M10 10h.1M14 10h.1M18 10h.1M8 15h8"/>'
+  )
+  write.ariaLabel = ru('Писать текст', 'Type instead')
+  let automatic = false,
+    heard = false,
+    stopping = false
+  function mode(on) {
+    automatic = on
+    auto.setAttribute('aria-pressed', String(on))
+    info.textContent = on ? ru('Пауза 3 с — отправка', '3s pause to send') : ru('Слушаю…', 'Listening…')
+  }
   const backup = document.createElement('button')
   backup.className = 'plain backup'
   backup.textContent = ru('Аудио через AI', 'AI audio')
@@ -1135,11 +1217,15 @@ function bindVoice(field, mic, info, toggle, signal) {
     serial = 0,
     media
   const release = () => {
-    media?.getTracks().forEach(t => t.stop())
+    media?.getTracks().forEach((t) => t.stop())
     media = null
   }
   function end(focus = false) {
     serial++
+    heard = stopping = automatic = false
+    auto.setAttribute('aria-pressed', 'false')
+    auto.hidden = !Speech
+    mic.disabled = false
     clearTimeout(timeout)
     const old = session
     session = null
@@ -1150,11 +1236,11 @@ function bindVoice(field, mic, info, toggle, signal) {
     field.readOnly = false
     field.classList.remove('listening')
     mic.removeAttribute('aria-pressed')
-    mic.innerHTML = voiceGlyph + ru('Говорить', 'Dictate')
+    mic.innerHTML = voiceGlyph + ru('Диктовать', 'Dictate')
     mic.hidden = !Speech
     write.hidden = true
     backup.hidden = !recorder
-    info.textContent = ''
+    info.textContent = field.value.trim() ? ru('Проверьте текст и отправьте', 'Review and send') : ''
     toggle()
     if (focus && field.isConnected && dialog.open) field.focus()
   }
@@ -1164,13 +1250,31 @@ function bindVoice(field, mic, info, toggle, signal) {
     mic.hidden = false
     mic.setAttribute('aria-pressed', 'true')
     mic.innerHTML =
-      '<span class="waves" aria-hidden="true"><i></i><i></i><i></i><i></i></span>' + ru('Завершить', 'Finish')
+      '<span class="waves" aria-hidden="true"><i></i><i></i><i></i><i></i></span>' + ru('Стоп', 'Stop')
     write.hidden = false
+    auto.hidden = !Speech || !session?.abort
     backup.hidden = true
     info.textContent = ''
     toggle()
   }
-  function listen() {
+  function stop() {
+    if (!session || stopping) return
+    stopping = true
+    clearTimeout(timeout)
+    mic.disabled = true
+    try {
+      session.stop()
+      if (stopping && session?.abort) timeout = setTimeout(() => end(), 2400)
+    } catch {
+      end()
+    }
+  }
+  function schedule() {
+    clearTimeout(timeout)
+    if (automatic && heard && !stopping) timeout = setTimeout(stop, 3000)
+  }
+  function listen(on = false) {
+    field.blur()
     if (!Speech) {
       end()
       return
@@ -1184,64 +1288,76 @@ function bindVoice(field, mic, info, toggle, signal) {
       r.interimResults = true
       r.onstart = () => {
         if (n !== serial) return
-        info.textContent = ru('Слушаю…', 'Listening…')
+        mode(automatic)
         timeout = setTimeout(() => {
           if (n === serial) end()
         }, 7500)
       }
       r.onspeechstart = () => {
-        if (n === serial) clearTimeout(timeout)
+        if (n === serial && !stopping) clearTimeout(timeout)
       }
-      r.onresult = e => {
+      r.onresult = (e) => {
         if (n !== serial) return
-        clearTimeout(timeout)
-        field.value = [prefix, ...Array.from(e.results, x => x[0].transcript.trim())].filter(Boolean).join(' ')
+        if (!stopping) clearTimeout(timeout)
+        field.value = [prefix, ...Array.from(e.results, (x) => x[0].transcript.trim())]
+          .filter(Boolean)
+          .join(' ')
         field.scrollTop = field.scrollHeight
         toggle()
-        timeout = setTimeout(() => {
-          if (n === serial) r.stop()
-        }, 9000)
+        heard = field.value.trim().length > prefix.length
+        if (!stopping) schedule()
       }
       r.onend = () => {
-        if (n === serial) end()
+        if (n !== serial) return
+        const send = automatic && heard && field.isConnected && dialog.open && !signal.aborted
+        end()
+        if (send) submit()
       }
-      r.onerror = e => {
+      r.onerror = (e) => {
         if (n !== serial) return
         end()
         if (!['no-speech', 'aborted'].includes(e.error))
           info.textContent = ru('Диктовка недоступна', 'Dictation unavailable')
       }
-      r.start()
       start()
+      mode(on)
+      r.start()
     } catch {
       end()
     }
   }
   write.onclick = () => end(true)
   mic.onclick = () => {
-    if (!session) listen()
-    else {
-      try {
-        session.stop()
-      } catch {
-        end()
-      }
-    }
+    if (!session) return listen()
+    automatic = false
+    stop()
+  }
+  auto.onclick = () => {
+    if (!session) return listen(true)
+    if (stopping) return
+    mode(!automatic)
+    if (heard) schedule()
   }
   backup.onclick = async () => {
-    if (!confirm(ru('Передать запись OpenRouter для расшифровки?', 'Send audio to OpenRouter for transcription?')))
+    if (
+      !confirm(
+        ru('Передать запись OpenRouter для расшифровки?', 'Send audio to OpenRouter for transcription?')
+      )
+    )
       return
     const n = ++serial
+    start()
+    mic.disabled = true
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       if (n !== serial) {
-        stream.getTracks().forEach(t => t.stop())
+        stream.getTracks().forEach((t) => t.stop())
         return
       }
       media = stream
       const rec = (session = new MediaRecorder(stream, { audioBitsPerSecond: 48000 })),
         parts = []
-      rec.ondataavailable = e => {
+      rec.ondataavailable = (e) => {
         if (e.data.size) parts.push(e.data)
       }
       rec.onerror = () => {
@@ -1269,6 +1385,7 @@ function bindVoice(field, mic, info, toggle, signal) {
           }
         }
       }
+      mic.disabled = false
       rec.start()
       start()
       info.textContent = ru('AI · до 3 минут', 'AI · up to 3 min')
@@ -1290,7 +1407,7 @@ function cleanSpeech(s) {
   return s
     .replace(/(^|\s)(?:э+(?:-э+)*|эм+|мм+|так|пожалуй|кстати|где-то|ну вот|ну)(?=[\s,.]|$)/gi, ' ')
     .replace(/\s+(?:далее|после этого|а затем|потом|затем|поэтому)\s+/gi, '; ')
-    .replace(/(?:^|[;.!?]\s*|\s+и\s+)(?:я\s+)?(?:хочу|хочется|мне нужно|надо будет|мне надо)\s+/gi, m =>
+    .replace(/(?:^|[;.!?]\s*|\s+и\s+)(?:я\s+)?(?:хочу|хочется|мне нужно|надо будет|мне надо)\s+/gi, (m) =>
       m.trimStart() === m && !/^[;.!?]/.test(m) ? '' : '; '
     )
     .replace(/\s+/g, ' ')
@@ -1300,29 +1417,30 @@ function cleanSpeech(s) {
 function enrichPlan(input, raw) {
   const s = cleanSpeech(raw),
     groups = s.split(/\s*;\s*|[.!?]\s+/).filter(Boolean)
-  const rows = input.filter(r => !(r.op === 'remove' && /мне надо/i.test(r.q) && !detectOp(r.q)))
+  const rows = input.filter((r) => !(r.op === 'remove' && /мне надо/i.test(r.q) && !detectOp(r.q)))
   for (const r of rows) {
     if (r.event) r.uid = crypto.randomUUID()
     if (!r.op && r.kind === 'reminder' && !r.minutes && /уборк|пылесос|мыть пол|clean house/i.test(r.name))
       r.minutes = 60
   }
-  for (const g of rows.filter(r => r.kind === 'good' && r.group)) {
-    g.parent = rows.find(r => r.event && r.group === g.group)?.uid
+  for (const g of rows.filter((r) => r.kind === 'good' && r.group)) {
+    g.parent = rows.find((r) => r.event && r.group === g.group)?.uid
   }
   function replaceGroup(re, record) {
     const indices = []
     rows.forEach((x, i) => {
       if (!x.op && re.test(norm(x.name))) indices.push(i)
     })
-    const originals = indices.map(i => rows[i])
-    if (originals.some(x => x.private)) {
+    const originals = indices.map((i) => rows[i])
+    if (originals.some((x) => x.private)) {
       record.private = true
       record.assignee = ''
     }
     if (originals.length) {
-      record.repeat = originals.find(x => x.repeat)?.repeat || record.repeat
-      record.priority = Math.max(record.priority, ...originals.map(x => x.priority || 0))
-      if (!record.private && !record.assignee && originals.length === 1) record.assignee = originals[0].assignee
+      record.repeat = originals.find((x) => x.repeat)?.repeat || record.repeat
+      record.priority = Math.max(record.priority, ...originals.map((x) => x.priority || 0))
+      if (!record.private && !record.assignee && originals.length === 1)
+        record.assignee = originals[0].assignee
     }
     for (const i of indices.slice().reverse()) rows.splice(i, 1)
     rows.splice(indices[0] ?? rows.length, 0, record)
@@ -1334,7 +1452,7 @@ function enrichPlan(input, raw) {
     [/помыть окна/i, 'помыть окна']
   ]
   const tidy = groups.find(
-    g =>
+    (g) =>
       chores.filter(([re]) => re.test(g)).length > 1 &&
       !/(?:вечером|завтра).*(?:послезавтра|вечером)|утром.*вечером/i.test(g)
   )
@@ -1343,13 +1461,16 @@ function enrichPlan(input, raw) {
     const t = parseTime(tidy.replace(/начну с утра/i, 'утром'))
     const kind = t ? 'reminder' : 'todo',
       at = t?.at || 0
-    const duration = Number(tidy.match(/(\d+)\s*мин/i)?.[1]) || Number(tidy.match(/(\d+)\s*час/i)?.[1]) * 60 || 60
+    const duration =
+      Number(tidy.match(/(\d+)\s*мин/i)?.[1]) || Number(tidy.match(/(\d+)\s*час/i)?.[1]) * 60 || 60
     const actions = chores.filter(([re]) => re.test(tidy)).sort(([a], [b]) => tidy.search(a) - tidy.search(b))
     const names = actions.map(([, name]) => name.toLowerCase()),
       last = names.pop(),
       first = names.join(', ')
     replaceGroup(
-      { test: n => actions.some(([re]) => re.test(n)) && !/(вечером|послезавтра)/i.test(n.replace(tidy, '')) },
+      {
+        test: (n) => actions.some(([re]) => re.test(n)) && !/(вечером|послезавтра)/i.test(n.replace(tidy, ''))
+      },
       {
         ...seed(kind),
         kind,
@@ -1366,17 +1487,19 @@ function enrichPlan(input, raw) {
       /(?:попросить\s+)?(маму|папу|сына|дочь|бабушку|дедушку|маме|папе)\s+(?:попросить\s+)?купить\s+([^;,.!?]+)/i
     )
     if (ask && !/(?:^|\s)не (?:надо|просить|покупать)/i.test(g)) {
-      const role = { маму: 3, маме: 3, папу: 4, папе: 4, сына: 2, дочь: 1, бабушку: 5, дедушку: 6 }[norm(ask[1])]
+      const role = { маму: 3, маме: 3, папу: 4, папе: 4, сына: 2, дочь: 1, бабушку: 5, дедушку: 6 }[
+        norm(ask[1])
+      ]
       if (/\sи\s/i.test(ask[2])) continue
       const good = quantityOf(ask[2].trim()),
         name = good.name.replace(/^семечек$/i, 'Семечки')
       const candidates =
         family && !invite && !localMode.has('good')
-          ? eligible(true).filter(m => m.avatar === role || norm(m.name) === norm(faceNames()[role]))
+          ? eligible(true).filter((m) => m.avatar === role || norm(m.name) === norm(faceNames()[role]))
           : []
       const m = candidates.length === 1 ? candidates[0] : null
       const key = norm(name).slice(0, 5)
-      const match = { test: v => v.includes(key) || (v.includes(norm(ask[1])) && v.includes('купить')) }
+      const match = { test: (v) => v.includes(key) || (v.includes(norm(ask[1])) && v.includes('купить')) }
       replaceGroup(match, {
         ...seed('good'),
         name: m ? name : name + ' · ' + faceNames()[role],
@@ -1384,7 +1507,12 @@ function enrichPlan(input, raw) {
         assignee: m?.id || ''
       })
     }
-    if (end && /перенос|перенести/i.test(g) && /проект/i.test(g) && !/отмен|(?:^|\s)не надо|не нужно/i.test(g)) {
+    if (
+      end &&
+      /перенос|перенести/i.test(g) &&
+      /проект/i.test(g) &&
+      !/отмен|(?:^|\s)не надо|не нужно/i.test(g)
+    ) {
       const when = parseTime(g)?.at || end
       const title = g
         .replace(/^(?:надо будет |мне надо |нужно |хочу )*/i, '')
@@ -1400,7 +1528,7 @@ function enrichPlan(input, raw) {
   if (
     barbecue &&
     !/(понедельник|вторник|среду|четверг|пятниц|суббот|воскресень|\d{1,2}:\d{2})/i.test(
-      groups.find(g => /шашлык/i.test(g)) || ''
+      groups.find((g) => /шашлык/i.test(g)) || ''
     )
   ) {
     const t = date(7 - ((new Date().getDay() + 6) % 7), 10),
@@ -1414,10 +1542,10 @@ function enrichPlan(input, raw) {
       uid: id
     }
     for (const r of rows)
-      if (r.parent && rows.some(e => e.uid === r.parent && /шашлык/i.test(e.name))) r.parent = id
+      if (r.parent && rows.some((e) => e.uid === r.parent && /шашлык/i.test(e.name))) r.parent = id
     replaceGroup(/шашлык/, ev)
     if (/оше[ей]к|ошеек|свин[а-я]+ ше[яюи]/i.test(s)) {
-      const old = rows.find(r => /оше[ей]к|свин.*ше[яюи]/i.test(r.name))
+      const old = rows.find((r) => /оше[ей]к|свин.*ше[яюи]/i.test(r.name))
       replaceGroup(/оше[ей]к|свин.*ше[яюи]/, {
         ...seed('good'),
         name: 'Свиной ошеек',
@@ -1426,7 +1554,7 @@ function enrichPlan(input, raw) {
       })
     }
   }
-  return rows.filter(r => r.op || !/^([ио]|надо|надо будет|далее|начну с утра|хочу)$/i.test(r.name.trim()))
+  return rows.filter((r) => r.op || !/^([ио]|надо|надо будет|далее|начну с утра|хочу)$/i.test(r.name.trim()))
 }
 function planTime(item) {
   return item.week
@@ -1437,13 +1565,13 @@ function planTime(item) {
     : when(item)
 }
 function linkedLabel(r, source) {
-  const parent = r.parent && source.tasks.find(x => x.id === r.parent)
+  const parent = r.parent && source.tasks.find((x) => x.id === r.parent)
   if (parent) return '↳ ' + parent.name
   if (!r.event) return ''
-  const children = source.goods.filter(x => x.parent === r.id)
+  const children = source.goods.filter((x) => x.parent === r.id)
   return (
     ru('Событие', 'Event') +
-    (children.length ? ' · ' + children.map(x => (x.done ? '✓ ' : '') + x.name).join(', ') : '')
+    (children.length ? ' · ' + children.map((x) => (x.done ? '✓ ' : '') + x.name).join(', ') : '')
   )
 }
 function reviewSequence(rows, text) {
@@ -1451,12 +1579,14 @@ function reviewSequence(rows, text) {
     /(?:одн[ау]|два|две|три|четыре|пять|шесть|семь|восемь|девять)\s+\d{3}\s*(?:грив[а-я]*|грн|руб[а-я]*|доллар[а-я]*|евро)/i
   )?.[0]
   if (ambiguous) {
-    const transfers = rows.filter(r => !r.op && /(грив|грн|₴|руб|доллар|евро|перевести деньги)/i.test(r.name))
+    const transfers = rows.filter(
+      (r) => !r.op && /(грив|грн|₴|руб|доллар|евро|перевести деньги)/i.test(r.name)
+    )
     if (transfers.length === 1) {
       const t = transfers[0],
         base = t.name
           .replace(/^[⚠\s]+/, '')
-          .replace(/(?:[а-я]+\s+)?[\d ]+\s*(?:грив[а-я]*|грн|₴|руб[а-я]*|доллар[а-я]*|евро).*$/i, m =>
+          .replace(/(?:[а-я]+\s+)?[\d ]+\s*(?:грив[а-я]*|грн|₴|руб[а-я]*|доллар[а-я]*|евро).*$/i, (m) =>
             m.replace(
               /(?:одн[ау]|два|две|три|четыре|пять|шесть|семь|восемь|девять)?\s*[\d ]+\s*(?:грив[а-я]*|грн|₴|руб[а-я]*|доллар[а-я]*|евро).*$/i,
               ''
@@ -1496,7 +1626,7 @@ function localNarrative(text) {
     .split(
       /\s*(?:;|после (?:неё|нее|него)|и дальше|и позже|ещ[её] надо бы|(?=пойду на |позавтракаю|пообедаю|поужинаю))\s*/i
     )
-    .map(x =>
+    .map((x) =>
       x
         .trim()
         .replace(/^(?:и |ещё |надо |не забыть |там |пойду$)+/i, '')
@@ -1555,13 +1685,16 @@ function localNarrative(text) {
         .replace(/^(?:еды|продукты|продуктов)\s*(?:значит|:)?\s*/i, '')
       if (!list) return
       const event = timed('Зайти за продуктами', 30, true)
-      const names = [...new Set([...foods.map(f => f[1]), 'Куриное филе', 'Лобстер', 'Рис'])].sort(
+      const names = [...new Set([...foods.map((f) => f[1]), 'Куриное филе', 'Лобстер', 'Рис'])].sort(
         (a, b) => b.length - a.length
       )
       const goods = list
         .replace(/лобстера/gi, 'лобстер')
         .replace(
-          new RegExp('(^|\\s)(' + names.filter(n => /^[а-яё ]+$/i.test(n)).join('|') + ')(?=\\s|$|,)', 'gi'),
+          new RegExp(
+            '(^|\\s)(' + names.filter((n) => /^[а-яё ]+$/i.test(n)).join('|') + ')(?=\\s|$|,)',
+            'gi'
+          ),
           ' ;$2'
         )
         .split(/\s*[,;]\s*|\s+и\s+/)
@@ -1604,12 +1737,12 @@ function localNarrative(text) {
   }
   return out.length > 1 ? out : null
 }
-const listKind = k => (k === 'good' ? 'good' : 'reminder')
+const listKind = (k) => (k === 'good' ? 'good' : 'reminder')
 const modes = ['ring', 'quiet', 'off']
 const leads = [5, 10, 15, 30, 60, 120, 1440]
-const signalMode = r => (r.todo || r.kind === 'todo' ? 'off' : modes.includes(r.signal) ? r.signal : 'ring')
-const alertTime = r => (!r.at || signalMode(r) === 'off' ? Infinity : r.at - (r.lead || 0) * 60000)
-const leadLabel = n =>
+const signalMode = (r) => (r.todo || r.kind === 'todo' ? 'off' : modes.includes(r.signal) ? r.signal : 'ring')
+const alertTime = (r) => (!r.at || signalMode(r) === 'off' ? Infinity : r.at - (r.lead || 0) * 60000)
+const leadLabel = (n) =>
   n === 1440
     ? ru('За день', '1 day before')
     : n >= 60
@@ -1649,7 +1782,7 @@ function signalFields(r, change) {
         ['none', ru('Без даты', 'No date')]
       ],
       mode,
-      v => {
+      (v) => {
         r.kind = v === 'none' ? 'todo' : 'reminder'
         r.todo = v === 'none'
         r.signal = v === 'none' ? 'off' : v
@@ -1660,9 +1793,9 @@ function signalFields(r, change) {
     if (mode === 'ring' || mode === 'quiet')
       pick(
         ru('Когда напомнить', 'Notify'),
-        [[0, ru('В начале', 'At start')], ...leads.map(n => [n, leadLabel(n)])],
+        [[0, ru('В начале', 'At start')], ...leads.map((n) => [n, leadLabel(n)])],
         r.lead || 0,
-        v => (r.lead = Number(v))
+        (v) => (r.lead = Number(v))
       )
   }
   draw()
@@ -1707,7 +1840,7 @@ function signalIntent(rows, text) {
   const segments = text.split(/[;!?\n]|\.\s+|\s+(?:потом|затем|далее|then)\s+/i)
   for (const r of rows) {
     const terms = norm(r.name || r.q || '').match(/\p{L}{4,}/gu) || []
-    const parts = segments.filter(s => terms.some(t => norm(s).includes(t.slice(0, 5))))
+    const parts = segments.filter((s) => terms.some((t) => norm(s).includes(t.slice(0, 5))))
     const pref = speechSignal(rows.length === 1 ? text : parts.length === 1 ? parts[0] : '')
     if (r.kind === 'good' || (r.op && r.op !== 'edit')) continue
     const target = r.op ? r.change : r

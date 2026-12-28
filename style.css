@@ -724,3 +724,27 @@ dialog:has(>.dialogAction) { padding-top:6px }
 dialog:has(>.dialogAction)>.heading { margin-bottom:2px }}
 @media(pointer:fine){
 dialog .heading #closeModal:focus-visible { outline:2px solid var(--accent) }}
+
+/* Planner controls stay in one thumb-reachable row. */
+#content .composer { padding:8px; border-radius:22px }
+#content .composer #thought { resize:none; height:clamp(108px,24dvh,210px); color:var(--ink); border:0; padding:14px }
+#planStatus { font-size:13px; line-height:20px; min-height:20px; margin:6px 8px; color:var(--dim) }
+#content .voiceTools { margin:0; gap:6px; justify-content:flex-end }
+#content .voiceTools button { display:flex; justify-content:center; align-items:center; border:0; box-shadow:none; gap:6px; padding:0; height:50px; min-width:44px; border-radius:28px; font-weight:600; font-size:15px; background:var(--surface); color:var(--ink); margin:0 }
+#content .voiceTools #dictate { flex:1; background:var(--accent-bg); color:var(--accent) }
+#content .voiceTools #dictate[aria-pressed=true] { background:var(--ink); color:var(--surface) }
+#content .voiceTools #autoPlan { padding:0 10px; color:var(--dim); font-size:14px }
+#content .voiceTools #autoPlan[aria-pressed=true] { background:var(--accent-bg); color:var(--accent); box-shadow:inset 0 0 0 1px currentColor }
+#content .voiceTools #typePlan { background:none; color:var(--dim) }
+#content .voiceTools #analyze { width:50px; background:var(--accent); color:var(--surface) }
+#content .voiceTools #analyze:disabled { opacity:1; background:var(--line); color:var(--dim) }
+#content .voiceTools #analyze svg { width:24px; height:24px; stroke-width:2.2 }
+.planExtras .engine { margin-right:auto; font-size:12px; color:var(--dim); padding-left:6px }
+#content .planExtras #offlinePlan { font-size:13px; color:var(--accent); padding:4px }
+@media(max-width:370px) {
+  #content .voiceTools #autoPlan { padding:0 6px }
+  #content .voiceTools #autoPlan svg { display:none }
+  #content .voiceTools button { font-size:14px; gap:4px }
+  #content .voiceTools { gap:3px }
+  .planExtras .engine { max-width:86px }
+}

@@ -3,8 +3,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
 import { readFileSync } from 'node:fs'
-const read = file => readFileSync(new URL(file, import.meta.url), 'utf8')
-const scripts = Array.from(read('index.html').matchAll(/<script src="([a-z-]+\.js)\?v=\d+"/g), m => m[1])
+const read = (file) => readFileSync(new URL(file, import.meta.url), 'utf8')
+const scripts = Array.from(read('index.html').matchAll(/<script src="([a-z-]+\.js)\?v=\d+"/g), (m) => m[1])
 const source = scripts.map(read).join('\n')
 const app = read('app.js')
 function extract(first, last) {
@@ -23,8 +23,9 @@ function run(body) {
     family: false,
     invite: null,
     localMode: new Set(),
-    crypto: globalThis.crypto, URL,
-    ru: a => a,
+    crypto: globalThis.crypto,
+    URL,
+    ru: (a) => a,
     assert,
     console,
     en: false,
@@ -110,3 +111,101 @@ test('Restocking, trailing purchase verb, purpose and non-shopping cases', () =>
     assert.equal(food('Батарейки для игрушки'),'🔋')
     assert.equal(normalizeAI([{kind:'todo',name:'закончился хлеб'}],'закончился хлеб')[0].kind,'good')
   `))
+
+test('Manual stop, explicit send, automatic pause and cancellation', () => {
+  const script = read('planner.js')
+  const controls = {}
+  let timer,
+    current,
+    sent = 0
+  function element() {
+    return {
+      value: '',
+      isConnected: true,
+      classList: { add() {}, remove() {} },
+      blur() {},
+      focus() {},
+      append(...items) {
+        for (const x of items) controls[x.id] = x
+      },
+      after() {},
+      closest() {
+        return this
+      },
+      setAttribute(k, v) {
+        this[k] = v
+      },
+      removeAttribute(k) {
+        delete this[k]
+      }
+    }
+  }
+  const field = element(),
+    mic = element(),
+    info = element(),
+    abort = new AbortController()
+  class Speech {
+    start() {
+      current = this
+      this.onstart()
+    }
+    stop() {
+      this.onend()
+    }
+    abort() {}
+    say(transcript) {
+      this.onresult({ results: [[{ transcript }]] })
+    }
+  }
+  const context = {
+    field,
+    mic,
+    info,
+    signal: abort.signal,
+    window: { SpeechRecognition: Speech },
+    dialog: { open: true },
+    aiKey: () => null,
+    locale: () => 'ru-RU',
+    document: { createElement: element },
+    $: element,
+    voiceGlyph: '',
+    glyph: () => '',
+    ru: (a) => a,
+    setTimeout: (fn, ms) => {
+      timer = { fn, ms }
+      return timer
+    },
+    clearTimeout: () => {
+      timer = null
+    },
+    submit: () => sent++
+  }
+  vm.runInNewContext(
+    script.slice(script.indexOf('function bindVoice('), script.indexOf('function cleanSpeech(')) +
+      'bindVoice(field,mic,info,()=>{},signal,submit)',
+    context
+  )
+  current.say('текст')
+  mic.onclick()
+  assert.equal(sent, 0)
+  assert.equal(field.readOnly, false)
+  assert.equal(field.value, 'текст')
+  controls.autoPlan.onclick()
+  current.say('дальше')
+  assert.equal(timer.ms, 3000)
+  timer.fn()
+  assert.equal(sent, 1)
+  assert.equal(field.value, 'текст дальше')
+  controls.autoPlan.onclick()
+  timer.fn()
+  assert.equal(sent, 1)
+  controls.autoPlan.onclick()
+  current.say('вручную')
+  mic.onclick()
+  assert.equal(sent, 1)
+  controls.autoPlan.onclick()
+  current.say('отмена')
+  abort.abort()
+  current.onend()
+  assert.equal(sent, 1)
+})
