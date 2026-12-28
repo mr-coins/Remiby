@@ -135,8 +135,8 @@ function startFamily(){
  setTimeout(repeatSync,7000)
  window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=true}})
 }
-const transferOrigin=document.referrer.startsWith('https://mr-coins.github.io/')||location.hostname.endsWith('.chatgpt.site')?'https://mr-coins.github.io':location.origin
-const familyOrigin='https://remiby-family.chaossliders.chatgpt.site'
+const transferOrigin=document.referrer.startsWith('https://mr-coins.github.io/')?'https://mr-coins.github.io':location.origin
+const familyOrigin='https://remiby.stenya61.workers.dev'
 let transfer,deliverLink
 window.addEventListener('message',e=>{
  if(family&&e.source===window.opener&&e.origin===transferOrigin&&e.data==='copied'&&$('#copied')){$('#copied').textContent=ru('Ссылка скопирована','Link copied');return}
