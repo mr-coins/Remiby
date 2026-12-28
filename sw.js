@@ -6,7 +6,7 @@ self.onfetch=e=>{
  if(e.request.method!=='GET'||!assets.some(p=>new URL(p,self.registration.scope).pathname===u.pathname)||u.origin!==location.origin)return
  e.respondWith((async()=>{
  const cache=await caches.open(key)
- try{const response=await fetch(e.request);if(response.ok)await cache.put(u.pathname,response.clone());return response}
+ try{const response=await fetch(e.request,{cache:'no-cache'});if(response.ok)await cache.put(u.pathname,response.clone());return response}
  catch{return await cache.match(u.pathname)||Response.error()}
  })())
 }

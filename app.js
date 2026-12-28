@@ -227,19 +227,43 @@ function calendar(r){
 let audio,install
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();install=e})
 document.addEventListener('pointerdown',()=>{if(window.AudioContext){audio??=new AudioContext();if(audio.state==='suspended')audio.resume()}},{passive:true})
-function chime(){
- if(db.sound==='silent'||!audio)return
- const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime
- o.type='sine';o.frequency.value=db.sound==='soft'?523:880;g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.0001,t+.9);o.connect(g).connect(audio.destination);o.start();o.stop(t+1)
+let source,timer,queue=[]
+const alarm=document.createElement('dialog')
+document.body.append(alarm);alarm.className='alarm'
+function stopAlarm(){
+ clearTimeout(timer);if(source){source.stop();source.disconnect();source=null}
+ alarm.close();queue=[]
 }
-const permitted=()=>window.Notification?.permission==='granted'
+alarm.oncancel=stopAlarm
+function pulse(ctx){
+ const rate=ctx.sampleRate,b=ctx.createBuffer(1,3*rate,rate),x=b.getChannelData(0)
+ for(const [start,vol] of [[0,.75],[.24,.56],[.78,1],[1.02,.7],[1.26,.48]]){
+ for(let i=0;i<rate;i++){
+ const t=i/rate,p=2*Math.PI*((db.sound==='soft'?554:815)*t+1.6*(1-Math.exp(-22*t)))
+ x[Math.round(rate*start)+i]+=.23*vol*Math.min(1,t/.012)*Math.exp(-5*t)*(Math.sin(p)+.26*Math.sin(p*2.013)*Math.exp(-4*t)+.1*Math.sin(p*3.91)*Math.exp(-10*t))
+ }}
+ return b
+}
 async function ring(r){
- let shown=false
- if(permitted()&&navigator.serviceWorker){
- try{const sw=await navigator.serviceWorker.getRegistration('./');if(sw?.active){await sw.showNotification('Remiby',{body:r.name,tag:r.id,icon:'192.png',silent:db.sound!=='system'});shown=true}}catch{}
+ if(queue[0]?.id==='test')stopAlarm()
+ queue.push(r)
+ if(audio?.state==='suspended')audio.resume().catch(()=>{})
+ const seconds=({short:3,long:30,loop:0})[db.duration]??30
+ if(audio&&db.sound!=='silent'&&!source){
+ source=audio.createBufferSource();source.buffer=pulse(audio);source.loop=true;source.connect(audio.destination);source.start()
  }
- if(!shown||db.sound==='soft')chime()
- toast(r.name)
+ alarm.innerHTML='<div class="alertSymbol">'+icon('bell')+'</div><small>'+clock(Date.now())+'</small><h2></h2><p></p><button class="primary wide" id="silence">'+ru('Остановить','Stop')+'</button>'+(r.id==='test'?'':'<button class="wide" id="snooze">'+ru('Отложить на 10 минут','Snooze 10 min')+'</button>')
+ alarm.querySelector('h2').textContent=queue.map(x=>x.name).join(' · ')
+ alarm.querySelector('p').textContent=!source?ru('Без звука','Silent'):seconds?seconds+ru(' секунд',' seconds'):ru('Пока не выключите','Until stopped')
+ $('#silence').onclick=stopAlarm
+ if($('#snooze'))$('#snooze').onclick=()=>{for(const x of queue){x.at=later(10);x.fired=false;x.range=false}stopAlarm();commit()}
+ if(!alarm.open)alarm.showModal()
+ clearTimeout(timer)
+ if(seconds||!source)timer=setTimeout(stopAlarm,source?seconds*1000:6000)
+ if(permitted()&&navigator.serviceWorker)try{
+ const sw=await navigator.serviceWorker.getRegistration('./')
+ if(sw?.active)await sw.showNotification('Remiby',{body:r.name,tag:r.id,icon:'192.png',silent:db.sound==='silent'||audio?.state==='running'})
+ }catch{}
 }
 function tick(){
  const due=db.tasks.filter(r=>!r.done&&!r.fired&&r.at<=Date.now())
@@ -250,13 +274,13 @@ function tick(){
 function settings(){
  modal(ru('Настройки','Settings'),`<label>Язык / Language<select id="lang"><option value="ru">Русский</option><option value="en">English</option></select></label>
  <button class="wide" id="permission">${permitted()?ru('Уведомления включены','Notifications enabled'):ru('Включить уведомления','Enable notifications')}</button>
- <label>${ru('Звук','Sound')}<select id="sound"><option value="system">${ru('Системный сигнал','System notification')}</option><option value="soft">${ru('Мягкий звон','Soft chime')}</option><option value="silent">${ru('Без звука','Silent')}</option></select></label>
- <button id="test" class="wide">${ru('Проверить сигнал','Test alert')}</button>
+ <label>${ru('Звук','Sound')}<select id="sound"><option value="system">${'Remiby'}</option><option value="soft">${ru('Мягкий звон','Soft chime')}</option><option value="silent">${ru('Без звука','Silent')}</option></select></label>
+ <label>${ru('Длительность','Duration')}<select id="duration"><option value="short">${ru('Короткий · 3 секунды','Short · 3 seconds')}</option><option value="long">${ru('Длинный · 30 секунд','Long · 30 seconds')}</option><option value="loop">${ru('Пока не выключу','Until stopped')}</option></select></label><button id="test" class="wide">${ru('Проверить сигнал','Test alert')}</button>
  <p id="status"></p><p>${ru('Напоминания срабатывают, пока приложение активно. Для сигнала при закрытом приложении откройте напоминание и добавьте его в календарь телефона. При изменении проверьте событие в календаре отдельно.','Alerts run while the app is active. Add reminders to your calendar for alerts when closed. Check calendar events separately after edits.')}</p>
  <p>${ru('Списки и история хранятся в этом браузере.','Lists and history are stored in this browser.')}</p>
  <button class="wide" id="install">${ru('Установить Remiby','Install Remiby')}</button><small id="help"></small>`)
  $('#lang').value=en?'en':'ru';$('#lang').onchange=e=>{db.lang=e.target.value;en=db.lang==='en';commit();settings()}
- $('#sound').value=db.sound;$('#sound').onchange=e=>{db.sound=e.target.value;commit();chime()}
+ $('#duration').value=db.duration||'long';$('#duration').onchange=e=>{db.duration=e.target.value;commit()};$('#sound').value=db.sound;$('#sound').onchange=e=>{db.sound=e.target.value;commit()}
  $('#permission').disabled=permitted()
  $('#permission').onclick=async()=>{
  try{if(window.Notification&&await Notification.requestPermission()==='granted')return settings()}catch{}
