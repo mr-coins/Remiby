@@ -35,7 +35,7 @@ function localPlan(raw){
  if(!time)continue
  }
  const k=time||explicit||rule?'reminder':'todo'
- out.push({...seed(k),name:action.replace(/^(напомни(?: мне)?|remind me)\s+/i,'')||phrase,priority,repeat:rule||null,at:time?.at||later(60)})
+ out.push({...seed(k),name:action.replace(/^(напомни(?: мне)?|remind me)\s+/i,'')||phrase,priority,repeat:rule||null,at:time?.at||(rule?nextTime(+date(0,10),rule):later(60))})
  }
  return out
 }
@@ -46,7 +46,7 @@ function modelPlan(items){
  const q=String(x.target||x.name||'').trim()
  if(!q)throw Error()
  const change={}
- if(typeof x.at==='string'&&Number.isFinite(Date.parse(x.at)))change.at=Date.parse(x.at)
+ if(typeof x.at==='string'&&/^\d{4}-\d\d-\d\dT/.test(x.at)&&Number.isFinite(Date.parse(x.at)))change.at=Date.parse(x.at)
  if(typeof x.newName==='string'&&x.newName)change.newName=x.newName
  if(x.qty!=null)change.qty=String(x.qty)
  if([0,1,2].includes(x.priority))change.priority=x.priority
@@ -105,7 +105,7 @@ function openPlan(value=''){
  if(ai)try{
  const response=await fetch(familyOrigin+'/plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,now:stamp(Date.now())}),signal:AbortSignal.any([abort.signal,AbortSignal.timeout(32000)])})
  if(!response.ok)throw Error()
- items=modelPlan((await response.json()).items)
+ items=modelPlan(alignItems((await response.json()).items,text))
  }catch{local=true}
  if(!field.isConnected||!dialog.open||abort.signal.aborted)return
  if(local)items=localPlan(text)
@@ -206,7 +206,7 @@ function reviewPlan(rows,existing=null,raw='',fallback=false){
  for(const {target,key,entry,kind} of pending){
  if(existing)for(const k of ['goods','tasks'])target[k]=target[k].filter(x=>x!==existing)
  target[key].push(entry)
- if(family){if(target===personal)localMode.add(kind);else localMode.delete(kind)}
+ if(family){mine=false;if(target===personal)localMode.add(kind);else localMode.delete(kind)}
  }
  dialog.close();commit()
  toast(editOnly?ru('Сохранено','Saved'):ru('Готово · ','Saved · ')+rows.length,editOnly||invite?null:()=>{
@@ -273,7 +273,7 @@ function opCard(row,card,drop,draw){
  card.querySelector('.target').onchange=e=>{row.selected=Number(e.target.value);draw()}
  if(!c){card.insertAdjacentHTML('beforeend','<small>'+ru('Нет однозначного совпадения. Выберите запись или пропустите.','No unique match. Select a record or skip.')+'</small>');return}
  const old=c.item
- card.insertAdjacentHTML('beforeend','<p class="was">'+esc(scope(c)+old.name+(old.at?' · '+when(old):old.qty?' · '+old.qty:''))+'</p>')
+ if(row.op==='edit'||row.op==='restore')card.insertAdjacentHTML('beforeend','<p class="was">'+ru('Было · ','Previously · ')+esc(old.name+(old.at?' · '+when(old):old.qty?' · '+old.qty:''))+'</p>')
  if(!permittedChange(c,row.op)){card.insertAdjacentHTML('beforeend','<small>'+ru('Недостаточно прав','Permission required')+'</small>');return}
  if(row.op==='remove')card.insertAdjacentHTML('beforeend','<small>'+ru('Запись будет удалена','This item will be deleted')+'</small>')
  if(row.op==='done'&&old.repeat)card.insertAdjacentHTML('beforeend','<small>'+ru('Повтор сохранится','Recurrence will continue')+'</small>')
@@ -320,5 +320,33 @@ function applyChange(row,c){
  if(x.repeat!==undefined)entry.repeat=x.repeat
  if(x.assignee!=null)entry.assignee=x.assignee
  return entry
+}
+function alignItems(items,text){
+ const hints=localPlan(text)
+ const buys=hints.filter(h=>h.kind==='good')
+ const overlap=(a,b)=>terms(a).some(w=>terms(b).some(t=>w===t||w.length>=4&&t.length>=4&&w.slice(0,4)===t.slice(0,4)))
+ return items.map(item=>{
+ if(!item||typeof item!=='object')throw Error()
+ const x={...item}
+ if(['done','edit','remove','restore'].includes(x.kind))x.op=x.kind
+ if(x.op&&x.op!=='create'&&x.op!=='add')return x
+ if(typeof x.name!=='string')throw Error()
+ const explicit=productName(x.name)!==x.name.trim()
+ const suggestion=buys.find(g=>overlap(g.name,x.name))
+ const isGood=['good','goods','purchase','shopping','buy','grocery','product'].includes(x.kind)
+ if(isGood||(!x.at&&x.kind!=='reminder'&&(explicit||suggestion))){
+ const parsed=quantityOf(productName(x.name.replace(/\s*\(\d[^)]*\)$/,'').trim()))
+ x.kind='good'
+ x.name=parsed.name
+ x.qty=suggestion?.qty||parsed.qty||x.qty||''
+ if(suggestion&&!suggestion.qty&&!parsed.qty&&!/\d/.test(text))x.qty=''
+ }else if(x.at||x.repeat||x.kind==='reminder'){
+ x.kind='reminder'
+ if(!x.at&&x.repeat&&units.includes(x.repeat.unit)&&Number.isInteger(+x.repeat.n)&&x.repeat.n>0&&x.repeat.n<=999){
+ x.at=stamp(nextTime(+date(0,10),{unit:x.repeat.unit,n:+x.repeat.n}))
+ }
+ }else x.kind='todo'
+ return x
+ })
 }
 
