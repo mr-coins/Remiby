@@ -1,6 +1,6 @@
 import {mkdirSync,readFileSync,writeFileSync,copyFileSync} from 'node:fs'
 mkdirSync('dist',{recursive:true})
-for(const f of ['192.png','512.png','app.webmanifest','account-form.html','style.css','index.html','sw.js'])copyFileSync(f,'dist/'+f)
+for(const f of ['192.png','512.png','app.webmanifest','account-form.html','style.css','index.html','sw.js','planner.js'])copyFileSync(f,'dist/'+f)
 const read=f=>readFileSync(f,'utf8')
 writeFileSync('dist/family.html',read('index.html').replace('<link rel="manifest" href="app.webmanifest">','<meta name="referrer" content="no-referrer">'))
 writeFileSync('dist/app.js',read('app.js').replace(/const familyOrigin=.*\n/,'const familyOrigin=location.origin\n')

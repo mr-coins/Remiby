@@ -1,0 +1,324 @@
+const glyph=path=>'<svg width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" fill="none" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>'
+const planGlyph=glyph('<path d="M10 3Q10 11 2 12Q10 13 10 21Q11 13 19 12Q11 11 10 3ZM19 2v6m-3-3h6"/>')
+const todoGlyph=glyph('<rect x="3" y="3" width="18" height="18" rx="5"/><path d="m7.5 12 3 3 6-6"/>')
+const voiceGlyph=glyph('<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/>')
+const kinds=['reminder','good','todo']
+const kindTitle=k=>k==='good'?ru('Покупки','Shopping'):k==='todo'?ru('Задачи','Tasks'):ru('Напоминания','Reminders')
+const stamp=t=>{const d=new Date(t);return [d.getFullYear(),pad(d.getMonth()+1),pad(d.getDate())].join('-')+'T'+clock(t)}
+function seed(kind){
+ return {kind,name:'',qty:'',at:later(60),priority:0,repeat:null,private:family&&(localMode.has(kind)||!allowedKind(kind)),assignee:''}
+}
+function allowedKind(k){return !invite||access.scope==='both'||access.scope===(k==='good'?'goods':'tasks')}
+function quantityOf(input){
+ const words={один:1,одна:1,одну:1,два:2,две:2,три:3,четыре:4,пять:5,шесть:6,семь:7,восемь:8,девять:9,десять:10,полтора:1.5,one:1,two:2,three:3,four:4,five:5}
+ const q='(\\d+(?:[.,]\\d+)?|'+Object.keys(words).join('|')+')(?:\\s*(кг|килограмм[а-я]*|грамм[а-я]*|г|мл|л|литр[а-я]*|шт|штук[а-я]*|пач[а-я]+|упаков[а-я]+|бутыл[а-я]+|бан[ок][а-я]*|десят[а-я]+|бухан[а-я]+|kg|g|l|ml|packs?|bottles?|pcs))?'
+ const s=input.trim(),m=s.match(new RegExp('^'+q+'\\s+','i'))||s.match(new RegExp('\\s+'+q+'$','i'))
+ if(!m)return {name:s,qty:''}
+ return {name:s.replace(m[0],'').trim(),qty:String(words[m[1].toLowerCase()]||m[1])+(m[2]?' '+m[2]:'')}
+}
+function localPlan(raw){
+ const out=[]
+ let shopping=false
+ for(let phrase of raw.split(/(?:[;\n!?]+|\.(?!\d)|,\s*(?!\d)|\s+(?:а потом|потом|затем|а ещё|а еще|и|and|then)\s+)/i)){
+ phrase=phrase.trim().replace(/^(?:я хочу|планирую|мне надо|надо|нужно|ещё|еще|и|а|I need to)\s+/i,'')
+ if(!phrase)continue
+ const op=detectOp(phrase);if(op){shopping=false;out.push(op);continue}
+ const priority=/не срочно|not urgent/i.test(phrase)?0:/очень срочно|very urgent/i.test(phrase)?2:/срочно|важно|urgent/i.test(phrase)?1:0
+ const clean=phrase.replace(/(?:^|\s)(?:(?:не |очень )?срочно|важно|(?:very |not )?urgent)(?=\s|$)/i,' ').trim()||phrase
+ const {text,rule}=extractRepeat(clean),time=parseTime(text)
+ const action=time?.name||text,product=productName(action)
+ const explicit=/^(напомни|remind)/i.test(clean)
+ const verb=/^[а-яё]+(?:ть|ться|ти|чь)\s|^(call|clean|wash|pay|check|send|fix|visit|book)\s/i.test(action)
+ shopping=!explicit&&(action!==product||shopping&&!time&&!verb&&!rule)
+ if(shopping&&product){
+ out.push({...seed('good'),...quantityOf(product),priority,repeat:rule||null})
+ if(!time)continue
+ }
+ const k=time||explicit||rule?'reminder':'todo'
+ out.push({...seed(k),name:action.replace(/^(напомни(?: мне)?|remind me)\s+/i,'')||phrase,priority,repeat:rule||null,at:time?.at||later(60)})
+ }
+ return out
+}
+function modelPlan(items){
+ if(!Array.isArray(items)||!items.length||items.length>150)throw Error()
+ return items.map(x=>{
+ if(x&&['remove','done','edit','restore'].includes(x.op)){
+ const q=String(x.target||x.name||'').trim()
+ if(!q)throw Error()
+ const change={}
+ if(typeof x.at==='string'&&Number.isFinite(Date.parse(x.at)))change.at=Date.parse(x.at)
+ if(typeof x.newName==='string'&&x.newName)change.newName=x.newName
+ if(x.qty!=null)change.qty=String(x.qty)
+ if([0,1,2].includes(x.priority))change.priority=x.priority
+ if(typeof x.person==='string')change.person=x.person
+ if(x.personal===true)change.personal=true
+ if(x.stopRepeat===true)change.repeat=null
+ if(units.includes(x.repeat?.unit)&&Number.isInteger(x.repeat.n)&&x.repeat.n>0&&x.repeat.n<=999)change.repeat={unit:x.repeat.unit,n:x.repeat.n}
+ return matchOperation(x.op,q,change)
+ }
+ if(!x||typeof x.name!=='string'||!x.name.trim()||!kinds.includes(x.kind))throw Error()
+ const r=seed(x.kind)
+ r.name=x.name.trim()
+ if(x.personal===true&&family)r.private=true
+ if(x.kind==='good')r.qty=String(x.qty||'').slice(0,60)
+ if(x.kind==='reminder'){
+ const dt=typeof x.at==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(x.at)?Date.parse(x.at):NaN
+ if(Number.isFinite(dt))r.at=dt
+ else r.at=0
+ }
+ r.priority=[1,2].includes(+x.priority)?+x.priority:0
+ if(units.includes(x.repeat?.unit)&&Number.isInteger(+x.repeat.n)&&+x.repeat.n>0&&+x.repeat.n<=999)r.repeat={unit:x.repeat.unit,n:+x.repeat.n}
+ if(typeof x.person==='string'&&x.person.trim()){
+ const options=family&&!invite&&!r.private?eligible(x.kind==='good').filter(m=>[m.name,faceNames()[m.avatar]].some(n=>n&&norm(n)===norm(x.person))):[]
+ if(options.length===1)r.assignee=options[0].id
+ else r.name=x.person+' · '+r.name
+ }
+ return r
+ })
+}
+function openPlan(value=''){
+ modal(ru('Помощник','Assistant'),'<div class="composer"><textarea maxlength="5000" rows="6" id="thought" aria-label="'+ru('Ваши планы','Your plans')+'" placeholder="'+ru('Перенеси врача на пятницу, хлеб уже купил. Завтра в 10 позвонить Саше и купить два литра молока…','Call the doctor tomorrow morning, buy two litres of milk and bread, sort the wardrobe…')+'"></textarea><button id="dictate">'+voiceGlyph+ru('Надиктовать','Dictate')+'</button></div><p id="planStatus" role="status"></p><button id="analyze" class="wide primary">'+planGlyph+ru('Разобрать план','Organize plan')+'</button><small class="privacy">'+ru('Текст обработает Cloudflare AI. Сначала вы увидите черновик.','Cloudflare AI processes the text. Review before saving.')+'</small><button class="wide plain" id="offlinePlan">'+ru('Разобрать на устройстве','Process on device')+'</button>')
+ const field=$('#thought'),mic=$('#dictate'),go=$('#analyze'),info=$('#planStatus'),offline=$('#offlinePlan')
+ field.value=value
+ let rec,active=false
+ const toggle=()=>{go.disabled=offline.disabled=!field.value.trim()||active}
+ field.oninput=toggle;toggle()
+ const Speech=window.SpeechRecognition||window.webkitSpeechRecognition
+ if(!Speech){mic.hidden=true;info.textContent=ru('Для диктовки используйте микрофон клавиатуры.','Use keyboard dictation.')}
+ mic.onclick=()=>{
+ if(active){rec.stop();return}
+ const prefix=field.value.trim()
+ rec=new Speech();rec.lang=locale();rec.continuous=true;rec.interimResults=true
+ rec.onresult=e=>{field.value=[prefix,...Array.from(e.results,x=>x[0].transcript.trim())].filter(Boolean).join(' ');field.scrollTop=field.scrollHeight;toggle()}
+ rec.onend=()=>{active=false;field.readOnly=false;mic.removeAttribute('aria-pressed');mic.innerHTML=voiceGlyph+ru('Продолжить','Continue');toggle()}
+ rec.onerror=e=>{info.textContent=ru('Не удалось записать речь. Проверьте доступ к микрофону.','Check microphone permission.')}
+ try{rec.start();active=true;field.readOnly=true;toggle();mic.setAttribute('aria-pressed','true');mic.textContent=ru('■ Завершить','■ Stop')}catch{rec.onend()}
+ }
+ const abort=new AbortController()
+ dialog.addEventListener('close',()=>{abort.abort();if(active)rec.stop()},{once:true})
+ const process=async ai=>{
+ const text=field.value.trim()
+ if(!text)return
+ go.disabled=offline.disabled=mic.disabled=field.disabled=true
+ info.textContent=ru('Разбираю планы…','Organizing…')
+ let items,local=!ai
+ if(ai)try{
+ const response=await fetch(familyOrigin+'/plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,now:stamp(Date.now())}),signal:AbortSignal.any([abort.signal,AbortSignal.timeout(32000)])})
+ if(!response.ok)throw Error()
+ items=modelPlan((await response.json()).items)
+ }catch{local=true}
+ if(!field.isConnected||!dialog.open||abort.signal.aborted)return
+ if(local)items=localPlan(text)
+ if(!items.length)items=[{...seed('todo'),name:text}]
+ reviewPlan(items,null,text,ai&&local)
+ }
+ go.onclick=()=>process(true);offline.onclick=()=>process(false)
+}
+function reviewPlan(rows,existing=null,raw='',fallback=false){
+ const editOnly=!!existing
+ const esc=escapeHTML
+ const choice=(value,label,selected)=>'<option value="'+esc(value)+'" '+(value===selected?'selected':'')+'>'+esc(label)+'</option>'
+ modal(editOnly?ru('Изменить','Edit'):ru('Черновик','Draft'),'<div class="review">'+(fallback?'<p class="planHint">'+ru('ИИ недоступен. План разобран на устройстве, проверьте детали.','AI unavailable. Check the on-device draft.')+'</p>':'')+(raw?'<details><summary>'+ru('Исходный текст','Original text')+'</summary><p>'+esc(raw)+'</p><button id="rewrite">'+ru('Изменить текст','Edit text')+'</button></details>':'')+'<div id="drafts"></div>'+(!editOnly?'<button id="oneMore" class="plain">＋ '+ru('Ещё запись','Add item')+'</button>':'')+'</div><div class="planFoot"><small role="alert" id="issue"></small><button class="primary wide" id="keep"></button></div>')
+ const host=$('#drafts'),save=$('#keep'),warn=$('#issue')
+ if(raw)$('#rewrite').onclick=()=>openPlan(raw)
+ function draw(){
+ host.innerHTML=''
+ rows.forEach((r,i)=>{
+ if(r.op){const el=document.createElement('article');el.className='draft';opCard(r,el,()=>{rows.splice(i,1);draw()},draw);host.append(el);return}
+ const good=r.kind==='good',timed=r.kind==='reminder',canAssign=family&&!r.private&&!invite&&members.length
+ const card=document.createElement('article')
+ card.className='draft'
+ const select=(key,label,options)=>'<select data-p="'+key+'" aria-label="'+label+'">'+options+'</select>'
+ const perms=!existing||!invite||r.private
+ const cat=select('kind',ru('Раздел','Category'),kinds.filter(k=>perms||allowedKind(k)).map(k=>choice(k,kindTitle(k),r.kind)).join(''))
+ const scope=family&&!existing?select('private',ru('Список','List'),(allowedKind(r.kind)?choice('shared',ru('Общее','Shared'),r.private?'':'shared'):'')+choice('mine',ru('Моё','Mine'),r.private?'mine':'')):''
+ const remove=!existing||r.private||!invite||access.remove
+ card.innerHTML='<div class="draftHead">'+(good?icon('bag'):timed?icon('bell'):todoGlyph)+cat+scope+(remove?'<button class="discard" aria-label="'+ru('Удалить','Remove')+'">×</button>':'')+'</div>'+
+ '<div class="draftLine"><input data-p="name" aria-label="'+ru('Название','Title')+'" placeholder="'+ru('Что сделать?','What to do?')+'" maxlength="12000">'+(good?'<input data-p="qty" maxlength="60" aria-label="'+ru('Количество','Quantity')+'" placeholder="'+ru('Кол-во','Qty')+'">':'')+'</div>'+
+ (timed?'<input data-p="at" aria-label="'+ru('Дата и время','Date and time')+'" type="datetime-local">':'')+
+ '<div class="draftMeta">'+select('priority',ru('Срочность','Priority'),[ru('Обычно','Normal'),ru('Срочно','Urgent'),ru('Очень срочно','Very urgent'),ru('Максимум','Highest')].map((label,n)=>choice(n,label,r.priority||0)).join(''))+
+ select('repeat',ru('Повтор','Repeat'),choice('',ru('Один раз','Once'),r.repeat?.unit||'')+units.map((u,n)=>choice(u,[ru('Дни','Days'),ru('Недели','Weeks'),ru('Месяцы','Months'),ru('Годы','Years')][n],r.repeat?.unit)).join(''))+
+ (r.repeat?'<label>'+ru('Раз в ','Every ')+'<input type="number" data-p="n" min="1" max="999" value="'+r.repeat.n+'"> '+unitNames()[units.indexOf(r.repeat.unit)]+'</label>':'')+
+ (canAssign?select('assignee',ru('Ответственный','Assignee'),choice('',ru('Без назначения','Unassigned'),r.assignee)+[{id:'owner'},...eligible(good)].map(m=>choice(m.id,person(m.id).name,r.assignee)).join('')):'')+'</div>'
+ host.append(card)
+ for(const el of card.querySelectorAll('[data-p]')){
+ const key=el.dataset.p
+ if(key==='at')el.value=r.at?stamp(r.at):''
+ if(key==='name'||key==='qty')el.value=r[key]||''
+ el.oninput=()=>{
+ warn.textContent=''
+ if(key==='at')r.at=Date.parse(el.value)
+ else if(key==='n')r.repeat.n=Number(el.value)
+ else if(key==='priority')r.priority=Number(el.value)
+ else if(key==='repeat'){r.repeat=el.value?{unit:el.value,n:r.repeat?.n||1}:null;draw()}
+ else if(key==='private'){r.private=el.value==='mine';r.assignee='';draw()}
+ else if(key==='kind'){r.kind=el.value;if(!allowedKind(r.kind))r.private=true;if(!existing&&localMode.has(r.kind))r.private=true;if(r.kind==='reminder'&&!r.at)r.at=later(60);if(!invite)r.assignee='';draw()}
+ else r[key]=el.value
+ }
+ }
+ const drop=card.querySelector('.discard')
+ if(drop)drop.onclick=()=>{
+ if(existing){if(r.private){const key=personal.goods.includes(existing)?'goods':'tasks';personal[key]=personal[key].filter(x=>x!==existing);dialog.close();commit()}else removeExisting(existing);return}
+ rows.splice(i,1);draw()
+ }
+ })
+ save.textContent=ru('Сохранить','Save')+(editOnly?'':' · '+rows.length)
+ save.disabled=!rows.length
+ }
+ function removeExisting(x){remove(x,db.goods.includes(x)?'goods':'tasks')}
+ if(!editOnly)$('#oneMore').onclick=()=>{rows.push(seed('todo'));draw();host.lastChild.scrollIntoView({block:'nearest'})}
+ save.onclick=()=>{
+ const pending=[],changes=[]
+ for(const [i,r] of rows.entries()){
+ const bad=message=>{warn.textContent=(i+1)+' · '+message;host.children[i].scrollIntoView({block:'nearest'})}
+ if(r.op){
+ const c=r.choices[r.selected]
+ if(!c||!c.source[c.key].includes(c.item))return bad(ru('Выберите запись','Choose an item'))
+ if(!permittedChange(c,r.op))return bad(ru('Недостаточно прав','Permission required'))
+ if(changes.some(v=>v.c.item===c.item))return bad(ru('Два действия для одной записи. Оставьте одно.','Choose just one change per item.'))
+ const entry=applyChange(r,c)
+ if(entry&&(!entry.name||entry.name.length>12000))return bad(ru('Проверьте название','Check title'))
+ if(entry&&c.key==='tasks'&&!entry.todo&&!entry.done&&!(entry.at>Date.now()))return bad(ru('Выберите будущее время','Choose a future time'))
+ if(entry&&r.op==='edit'&&JSON.stringify(entry)===JSON.stringify(c.item))return bad(ru('Уточните изменение','Specify a change'))
+ if(entry&&!entry.done&&c.source[c.key].some(v=>v!==c.item&&!v.done&&norm(v.name)===norm(entry.name)&&v.at===entry.at))return bad(ru('Уже есть','Already listed'))
+ changes.push({c,entry})
+ continue
+ }
+ const good=r.kind==='good',timed=r.kind==='reminder',key=good?'goods':'tasks',target=family&&r.private?personal:db
+ if(!r.name.trim()||r.name.length>12000)return bad(ru('Проверьте название','Check title'))
+ if(timed&&!(r.at>Date.now()))return bad(ru('Выберите будущее время','Choose a future time'))
+ if(r.repeat&&(!Number.isInteger(r.repeat.n)||r.repeat.n<1||r.repeat.n>999))return bad(ru('Проверьте период','Check interval'))
+ if(target===db&&!allowedKind(r.kind))return bad(ru('Нет доступа','No access'))
+ const entry={id:existing?.id||crypto.randomUUID(),name:r.name.trim(),priority:r.priority,repeat:r.repeat,done:0,assignee:r.assignee||''}
+ if(existing?.author)entry.author=existing.author
+ if(good)Object.assign(entry,{qty:r.qty.trim(),added:existing?.added||Date.now()-i,used:existing?.used||1})
+ else Object.assign(entry,{at:timed?r.at:0,...(!timed?{todo:true}:{}),fired:false})
+ const same=x=>x!==existing&&!x.done&&norm(x.name)===norm(entry.name)&&x.at===entry.at
+ if(target[key].some(same)||pending.some(p=>p.target===target&&p.key===key&&same(p.entry)))return bad(ru('Уже есть. Уточните название или удалите повтор.','Duplicate. Rename or remove it.'))
+ pending.push({target,key,entry,kind:r.kind})
+ }
+ const backups=[]
+ for(const {c,entry} of changes){
+ const list=c.source[c.key],idx=list.indexOf(c.item)
+ backups.push({c,entry,idx})
+ if(entry)list[idx]=entry;else list.splice(idx,1)
+ }
+ for(const {target,key,entry,kind} of pending){
+ if(existing)for(const k of ['goods','tasks'])target[k]=target[k].filter(x=>x!==existing)
+ target[key].push(entry)
+ if(family){if(target===personal)localMode.add(kind);else localMode.delete(kind)}
+ }
+ dialog.close();commit()
+ toast(editOnly?ru('Сохранено','Saved'):ru('Готово · ','Saved · ')+rows.length,editOnly||invite?null:()=>{
+ for(const {target,key,entry} of pending)target[key]=target[key].filter(v=>v.id!==entry.id)
+ for(const {c,entry,idx} of backups.reverse()){
+ const arr=c.source[c.key],index=arr.findIndex(v=>v.id===c.item.id)
+ if(index>=0&&entry)arr[index]=c.item
+ else if(index<0&&!entry)arr.splice(idx,0,c.item)
+ }
+ commit()
+ })
+ }
+ draw()
+}
+
+const actionLabel=op=>({remove:ru('Убрать','Remove'),done:ru('Выполнить','Complete'),edit:ru('Изменить','Update'),restore:ru('Вернуть','Restore')})[op]
+function catalog(){
+ const list=[]
+ for(const source of family?[db,personal]:[db]){
+ for(const key of ['goods','tasks'])for(const item of source[key]){
+ list.push({source,key,item,kind:key==='goods'?'good':item.todo?'todo':'reminder',private:source!==db})
+ }
+ }
+ return list
+}
+function terms(text){
+ return norm(text).split(/[^\p{L}\d]+/u).filter(s=>s.length>2&&!['уже','мне','надо','нужно','завтра','сегодня','про','для','the','это','больше','перенеси','напомни','напоминание','купить','задачу','убери','пожалуйста'].includes(s)).map(s=>s.replace(/(?:ить|ать|еть|ться|ила|или|ала|али|ую|ой|ка|ку|ки|ов|ам|ы|а|и|у|е|я|ю|ь|л|s)$/,''))
+}
+function matchOperation(op,q,x={}){
+ const words=terms(q)
+ const candidates=catalog().filter(c=>(op==='restore'?!!c.item.done:!c.item.done)&&(!x.personal||c.private))
+ const scored=candidates.map(c=>{
+ const w=terms(c.item.name)
+ const hits=w.filter(s=>words.some(t=>s===t||Math.min(s.length,t.length)>=4&&s.slice(0,4)===t.slice(0,4))).length
+ return {...c,score:norm(q)===norm(c.item.name)?100:hits}
+ }).sort((a,b)=>b.score-a.score)
+ const best=scored[0]
+ const row={op,q,choices:scored,change:x,selected:-1}
+ if(best&&best.score>0&&best.score> (scored[1]?.score||0))row.selected=0
+ return row
+}
+function detectOp(s){
+ const name=s.trim()
+ if(/(?:не (?:нужн[аоы]?|надо|покупай)|отмен[иа]|убер[иём]|удали|вычеркни|remove |cancel |delete )/i.test(name))return matchOperation('remove',name)
+ if(/(?:верни |восстанови |снова добавь |restore |reopen )/i.test(name))return matchOperation('restore',name)
+ if(/(?:перенеси|переставь|сдвинь|отложи|измени|поменяй|вместо|reschedule|move |change )/i.test(name)){
+ const t=parseTime(name.replace(/на (\d{1,2}[:.]\d\d)/,'в $1'))
+ const qty=quantityOf(name.replace(/^.*\sна\s+/i,'')+' товар').qty
+ return matchOperation('edit',name,{at:t?.at,qty})
+ }
+ if(/(?:уже\s|готово|выполнен|купил[аи]?(\s|$)|помыл[аи]?(\s|$)|оплатил[аи]?(\s|$)|сделал[аи]?(\s|$)|finished |bought |completed )/i.test(name))return matchOperation('done',name)
+}
+function permittedChange(c,op){
+ if(!invite||c.private)return true
+ return op==='done'?canFinish:op==='remove'?access.remove:op==='restore'?access.edit&&canFinish:access.edit
+}
+function opCard(row,card,drop,draw){
+ const c=row.choices[row.selected],x=row.change
+ const esc=escapeHTML
+ const scope=c=>family?(c.private?ru('Моё · ','Mine · '):ru('Общее · ','Shared · ')):''
+ card.innerHTML='<div class="draftHead"><b>'+actionLabel(row.op)+'</b><button class="discard" aria-label="'+ru('Пропустить','Skip')+'">×</button></div><small>'+esc(row.q)+'</small>'+
+ '<select class="target" aria-label="'+ru('Выбрать запись','Choose item')+'"><option value="-1">'+ru('Выберите запись','Choose item')+'</option>'+row.choices.map((k,i)=>'<option value="'+i+'" '+(row.selected===i?'selected':'')+'>'+esc(scope(k)+kindTitle(k.kind)+' · '+k.item.name+(k.item.at?' · '+when(k.item):k.item.qty?' · '+k.item.qty:''))+'</option>').join('')+'</select>'
+ card.querySelector('.discard').onclick=drop
+ card.querySelector('.target').onchange=e=>{row.selected=Number(e.target.value);draw()}
+ if(!c){card.insertAdjacentHTML('beforeend','<small>'+ru('Нет однозначного совпадения. Выберите запись или пропустите.','No unique match. Select a record or skip.')+'</small>');return}
+ const old=c.item
+ card.insertAdjacentHTML('beforeend','<p class="was">'+esc(scope(c)+old.name+(old.at?' · '+when(old):old.qty?' · '+old.qty:''))+'</p>')
+ if(!permittedChange(c,row.op)){card.insertAdjacentHTML('beforeend','<small>'+ru('Недостаточно прав','Permission required')+'</small>');return}
+ if(row.op==='remove')card.insertAdjacentHTML('beforeend','<small>'+ru('Запись будет удалена','This item will be deleted')+'</small>')
+ if(row.op==='done'&&old.repeat)card.insertAdjacentHTML('beforeend','<small>'+ru('Повтор сохранится','Recurrence will continue')+'</small>')
+ if(row.op!=='edit'&&row.op!=='restore')return
+ const input=(key,type,value,label)=>{
+ const el=document.createElement('input')
+ el.type=type;el.value=value;el.ariaLabel=label;el.placeholder=label;el.className='opInput'
+ el.maxLength=key==='qty'?60:12000
+ el.oninput=()=>{x[key]=type==='datetime-local'?Date.parse(el.value):el.value};card.append(el)
+ }
+ input('newName','text',x.newName??old.name,ru('Название','Name'))
+ if(c.kind==='good')input('qty','text',x.qty??old.qty??'',ru('Количество','Quantity'))
+ if(c.kind==='reminder'||c.kind==='todo'&&x.at){
+ const t=typeof x.at==='string'?Date.parse(x.at):x.at
+ input('at','datetime-local',t?stamp(t):old.at?stamp(old.at):'',ru('Дата и время','Date and time'))
+ }
+ const select=document.createElement('select');select.className='target';select.ariaLabel=ru('Срочность','Priority')
+ for(let n=0;n<=3;n++)select.add(new Option(priorityName(n),String(n)))
+ select.value=String(x.priority??old.priority??0);select.onchange=()=>x.priority=+select.value;card.append(select)
+ if(family&&!c.private&&!invite&&members.length){
+ const who=document.createElement('select');who.className='target';who.ariaLabel=ru('Ответственный','Assigned to')
+ who.add(new Option(ru('Без назначения','Unassigned'),''))
+ const options=[{id:'owner'},...eligible(c.kind==='good')]
+ for(const m of options)who.add(new Option(person(m.id).name,m.id))
+ const matches=options.filter(m=>x.person&&[person(m.id).name,faceNames()[person(m.id).avatar]].some(v=>v&&norm(v)===norm(x.person)))
+ who.value=x.assignee??(matches.length===1?matches[0].id:old.assignee||'')
+ x.assignee=who.value;who.onchange=()=>x.assignee=who.value;card.append(who)
+ }
+ if(x.repeat!==undefined)card.insertAdjacentHTML('beforeend','<small>'+esc(x.repeat?repeatText(x.repeat):ru('Без повтора','No repeat'))+'</small>')
+}
+function applyChange(row,c){
+ const entry={...c.item},x=row.change
+ if(row.op==='remove')return null
+ if(row.op==='done'){
+ if(entry.repeat&&c.kind==='reminder'){entry.at=nextTime(entry.at,entry.repeat);entry.fired=false}
+ else {entry.done=Date.now();if(entry.repeat)entry.next=nextTime(entry.done,entry.repeat)}
+ return entry
+ }
+ if(row.op==='restore'){entry.done=0;entry.fired=false;if(c.kind==='good'){entry.added=Date.now();entry.used=(entry.used||0)+1}}
+ if(typeof x.newName==='string')entry.name=x.newName.trim()
+ if(x.qty!=null&&c.kind==='good')entry.qty=String(x.qty).slice(0,60)
+ if(x.at!=null&&c.kind!=='good'){entry.at=typeof x.at==='string'?Date.parse(x.at):x.at;entry.fired=false;entry.range=false;delete entry.todo}
+ if(x.priority!=null)entry.priority=x.priority
+ if(x.repeat!==undefined)entry.repeat=x.repeat
+ if(x.assignee!=null)entry.assignee=x.assignee
+ return entry
+}
+

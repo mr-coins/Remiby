@@ -1,5 +1,8 @@
 const $=s=>document.querySelector(s), ru=(a,b)=>en?b:a
 const inviteKey='remiby.invitation'
+const localMode=new Set()
+let personal=JSON.parse(localStorage.getItem('remiby.1')||'{"tasks":[],"goods":[]}')
+let privateSnapshot=JSON.stringify(personal)
 let mine=false,filterReady=false
 let selfId='owner',roster=[],joining=null
 let access={scope:'both',edit:false,remove:false,complete:false},pendingInvite=false
@@ -77,9 +80,7 @@ async function sync(rotate=false){
  
  const peopleChanged=JSON.stringify(roster)!==JSON.stringify(res.roster)
  selfId=res.self;roster=res.roster||[]
- if(!filterReady){mine=(sessionStorage.getItem('remiby.filter.'+selfId)??(invite?'mine':'all'))==='mine';filterReady=true}
- $('.visibility').hidden=!roster.length
- if(!roster.length)mine=false
+ $('.visibility').hidden=false
  markFilter()
  if(peopleChanged&&connected&&invite&&$('#joinList')===null&&!dialog.open)render()
  const changed=peopleChanged||rightsChanged||code!==res.code||JSON.stringify(members)!==JSON.stringify(res.members||[])||canFinish!==res.finish
@@ -92,7 +93,7 @@ async function sync(rotate=false){
  base=res.data;markFired();render()
  }
  }
- connected=true
+ connected=true;localStorage.setItem("remiby.home",invite?"guest":"owner")
  if(importing){
  if(window.opener)window.opener.postMessage('remiby-ready',transferOrigin)
  else{importing=false;setStatus(ru('Перенос не удался. Вернитесь в личный список.','Transfer failed. Return to personal list.'));return}
@@ -120,6 +121,11 @@ function startFamily(){
  $('#shareMenu').textContent=ru('Общий список','Shared list')
  $('#shareMenu').onclick=familyMenu
  $('.familyBar').insertAdjacentHTML('afterend','<div class="visibility" hidden><button id="mine">'+ru('Мне','Mine')+'</button><button id="everyone">'+ru('Все','All')+'</button></div>')
+ $('.visibility').prepend($('#everyone'))
+ $('.visibility').insertAdjacentHTML('beforeend','<button id="onlyLocal">'+ru('Моё','Private')+'</button>')
+ $('#everyone').textContent=ru('Общее','Shared')
+ $('#mine').textContent=ru('Мне поручено','Assigned')
+ $('#onlyLocal').onclick=()=>{mine=false;for(const key of kinds)localMode.add(key);render()}
  $('#mine').onclick=()=>filterMode(true)
  $('#everyone').onclick=()=>filterMode(false)
  $('.columns').inert=true;$('.intro').inert=true
@@ -134,6 +140,11 @@ function startFamily(){
  const repeatSync=async()=>{if(!waiting&&(!document.hidden||dirty))await sync();setTimeout(repeatSync,dirty?2500:document.hasFocus()?7500:30000)}
  setTimeout(repeatSync,7000)
  window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=true}})
+}
+if(!family&&!location.search.includes('account')&&location.search!=='?personal'&&navigator.onLine){
+ const home=localStorage.getItem('remiby.home')
+ if(home==='guest'&&sessionStorage.getItem(inviteKey))location.replace('/family')
+ else if(home==='owner'||localStorage.getItem('remiby.shared')==='yes')location.replace('https://remiby.stenya61.workers.dev/family#own')
 }
 const transferOrigin=document.referrer.startsWith('https://mr-coins.github.io/')?'https://mr-coins.github.io':location.origin
 const familyOrigin='https://remiby.stenya61.workers.dev'
@@ -227,7 +238,7 @@ function bindRoles(initial=0,name=''){
  repaint()
  return ()=>({avatar:chosen,name:field.value.trim()||names[chosen]})
 }
-const scopeName=k=>({both:ru('Покупки и напоминания','Both lists'),tasks:ru('Только напоминания','Reminders only'),goods:ru('Только покупки','Shopping only')})[k]
+const scopeName=k=>({both:ru('Все разделы','Both lists'),tasks:ru('Напоминания и задачи','Reminders and tasks'),goods:ru('Только покупки','Shopping only')})[k]
 const actionButton=(id,title,cls='')=>'<button class="wide '+cls+'" id="'+id+'">'+title+'</button>'
 function sharedShortcut(){
  if(family||!localStorage.getItem('remiby.shared')||$('#sharedShortcut'))return
@@ -236,7 +247,7 @@ function sharedShortcut(){
 }
 function personalFamily(){
  const known=localStorage.getItem('remiby.shared')==='yes'
- modal(ru('Общий список','Shared list'),'<div class="setup"><div class="groupIcon">'+familyIcon+'</div><h3>'+ru('Один список для всех','One list for everyone')+'</h3><p>'+ru('Участники увидят ваши покупки и напоминания, включая выполненные. Новые записи добавляйте в общий список. Личный список останется отдельным.','Everyone will see your reminders and shopping, including completed items. Continue in the shared list. Your personal list stays separate.')+'</p></div>'+
+ modal(ru('Общий список','Shared list'),'<div class="setup"><div class="groupIcon">'+familyIcon+'</div><h3>'+ru('Один список для всех','One list for everyone')+'</h3><p>'+ru('Участники увидят ваши покупки, задачи и напоминания, включая выполненные. Новые записи добавляйте в общий список. Личный список останется отдельным.','Everyone will see your reminders and shopping, including completed items. Continue in the shared list. Your personal list stays separate.')+'</p></div>'+
  (known?actionButton('manage',ru('Участники и ссылка','Members and link'),'primary'):'')+
  actionButton('createFamily',known?ru('Добавить новые личные записи','Import new personal items'):ru('Создать общий список','Create shared list'),known?'':'primary')+
  (!known?actionButton('manage',ru('Открыть существующий список','Open existing list')):'')+'<small id="creationStatus"></small>')
@@ -286,16 +297,20 @@ function familyMenu(fresh=false){
  const title=ru('Общий список','Shared list')
  let body=''
  if(host){
- body='<div class="inviteCard"><h3>'+ru('Ссылка для приглашения','Invite link')+'</h3><input readonly id="url" aria-label="'+ru('Ссылка','Link')+'">'+actionButton('share',ru('Копировать ссылку','Copy link'),'primary')+'<small id="copied" role="status"></small></div><small>'+ru('Любой со ссылкой увидит оба списка и сможет добавлять записи.','Anyone with the link can see both lists and add items.')+'</small><h3>'+ru('Участники','Members')+' · '+members.length+'</h3>'+
+ body='<div class="inviteCard"><h3>'+ru('Ссылка для приглашения','Invite link')+'</h3><input readonly id="url" aria-label="'+ru('Ссылка','Link')+'">'+actionButton('share',ru('Копировать ссылку','Copy link'),'primary')+'<small id="copied" role="status"></small></div><small>'+ru('Любой со ссылкой увидит все разделы и сможет добавлять записи.','Anyone with the link can see both lists and add items.')+'</small><h3>'+ru('Участники','Members')+' · '+members.length+'</h3>'+
  (members.length?members.map((m,i)=>'<button class="person" data-member="'+i+'"><span>'+portrait(m.avatar)+'</span><span>'+escapeHTML(m.name)+'<small>'+scopeName(m.scope)+'</small></span><i>›</i></button>').join(''):'<p class="noPeople">'+ru('Здесь появятся те, кто откроет ссылку.','People appear here when they open the link.')+'</p>')+
  '<details><summary>'+ru('Управление списком','List settings')+'</summary>'+actionButton('rotate',ru('Заменить ссылку','Replace link'))+(registered?actionButton('logout',ru('Выйти','Sign out')):'<small>'+ru('Доступ владельца хранится в этом браузере.','Owner access is saved in this browser.')+'</small>'+actionButton('account',ru('Аккаунт по желанию','Optional account')))+'</details>'
  }else if(invite&&connected){
  body='<h3>'+escapeHTML(label||title)+'</h3><p>'+scopeName(access.scope)+'</p><small>'+[ru('Чтение и добавление','View and add'),access.complete&&ru('Выполнение','Complete'),access.edit&&ru('Правка','Edit'),access.remove&&ru('Удаление','Delete')].filter(Boolean).join(' · ')+'</small>'
  }else body='<p>'+ru('Проверьте подключение или запросите новую ссылку.','Check the connection or request a new link.')+'</p>'
  modal(title,body+actionButton('personal',ru('Личный список','Personal list')))
- $('#personal').onclick=()=>location.href='https://mr-coins.github.io/Remiby/'
+ $('#personal').onclick=()=>{for(const k of ['todo','good','reminder'])localMode.add(k);dialog.close();render()}
+ if(!invite){
+ $('#personal').insertAdjacentHTML('afterend',actionButton('oldPersonal',ru('Личные записи GitHub Pages','GitHub Pages personal items')))
+ $('#oldPersonal').onclick=()=>location.href='https://mr-coins.github.io/Remiby/?personal'
+ }
  if(!host)return
- if($('#logout'))$('#logout').onclick=async()=>{await request('logout');location.replace('/?account')}
+ if($('#logout'))$('#logout').onclick=async()=>{await request('logout');localStorage.removeItem('remiby.home');localStorage.removeItem('remiby.shared');location.replace('/?account')}
  if($('#account'))$('#account').onclick=()=>location.href='/?account'
  const url=location.origin+'/family#share='+code
  $('#url').value=url
@@ -339,6 +354,9 @@ function toast(msg,action,label=ru('Отменить','Undo')){
  hide=setTimeout(()=>notice.hidden=true,action?8000:3500)
 }
 function commit(){
+ if(family&&JSON.stringify(personal)!==privateSnapshot){
+ try{localStorage.setItem('remiby.1',JSON.stringify(personal));privateSnapshot=JSON.stringify(personal)}catch{alert(ru('Не удалось сохранить на устройстве','Device storage full'))}
+ }
  if(family&&connected)for(const k of ['tasks','goods']){
  const old=new Set(base[k].map(x=>x.id))
  for(const x of db[k])if(!old.has(x.id)&&!x.author)x.author=selfId
@@ -388,7 +406,7 @@ function setLevel(b,n){
  if(key==='task')taskLevel=n;else goodLevel=n
  b.outerHTML=fire(n,key,ru('Срочность','Priority'));return
  }
- const row=[...db.tasks,...db.goods].find(x=>x.id===key)
+ const row=(b.closest('section')?.querySelector('.scopePick')?.ariaLabel.endsWith(ru('Моё','Mine'))?[...personal.tasks,...personal.goods]:[...db.tasks,...db.goods]).find(x=>x.id===key)
  if(!row)return
  row.priority=n;commit()
  const moved=document.querySelector('.fire[data-key="'+key+'"]')
@@ -432,14 +450,14 @@ function drawBasketFire(){
 function view(){
  const mode=location.hash.slice(1)
  document.body.dataset.view=mode
- $('#back').hidden=!['tasks','goods','frequent'].includes(mode)
+ $('#back').hidden=!['tasks','goods','frequent','todos'].includes(mode)
  $('#add').hidden=true
  if(mode!=='goods'){product.value='';shoppingLevel=0;drawBasketFire()}
  render();window.scrollTo(0,0)
 }
 window.onhashchange=view
 $('#back').onclick=()=>location.hash=''
-$('#buyNow').onclick=()=>buyModal()
+$('#buyNow').onclick=()=>localMode.has('good')?reviewPlan([seed('good')]):buyModal()
 $('.columns').addEventListener('click',e=>{
  const section=e.target.closest('section')
  if(section&&!location.hash&&(!e.target.closest('button,details,.food')||e.target.closest('[data-list]')))location.hash=section.querySelector('[data-list]').dataset.list
@@ -477,7 +495,7 @@ function assigneeOptions(r,shop){
 }
 function peopleButtons(r,shop){
  if(!family)return ''
- const other=r.author&&r.author!==selfId
+ const other=r.author
  const author=other?'<button data-people aria-label="'+ru('Автор','Requested by')+' '+escapeHTML(person(r.author).name)+'">'+portrait(person(r.author).avatar)+'</button>':''
  const assigned=r.assignee?'<button data-people class="assigned" aria-label="'+ru('Отвечает','Assigned to')+' '+escapeHTML(person(r.assignee).name)+'">'+portrait(person(r.assignee).avatar)+'</button>':!invite&&!r.done&&eligible(shop).length?'<button data-people class="assign" aria-label="'+ru('Назначить','Assign')+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="9" cy="7" r="3.5"/><path d="M2 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2m0-11h6m-3-3v6"/></svg></button>':''
  return author+assigned
@@ -486,18 +504,20 @@ function assignmentMenu(r,shop){
  const author=person(r.author)
  modal(ru('Участники','People'),'<h3 class="itemName">'+escapeHTML(r.name)+'</h3><small>'+ru('Автор','Requested by')+'</small><p>'+displayName(r.author)+'</p>'+
  (invite||r.done?'<small>'+ru('Отвечает','Assigned to')+'</small><p>'+(r.assignee?displayName(r.assignee):ru('Без назначения','Unassigned'))+'</p>':assigneeOptions(r,shop)+
- (!shop?'<small>'+ru('После назначения сигнал прозвучит только у выбранного участника, если у него включены напоминания.','Only the assignee will receive the alert if enabled.')+'</small>':'')+actionButton('assignSave',ru('Сохранить','Save'),'primary'))+
+ (!shop&&!r.todo?'<small>'+ru('После назначения сигнал прозвучит только у выбранного участника, если у него включены напоминания.','Only the assignee will receive the alert if enabled.')+'</small>':'')+actionButton('assignSave',ru('Сохранить','Save'),'primary'))+
  (!invite&&roster.includes(author)?actionButton('openPerson',ru('Карточка участника','Member profile')):''))
  if($('#assignSave'))$('#assignSave').onclick=()=>{r.assignee=$('#toPerson').value;dialog.close();commit()}
  if($('#openPerson'))$('#openPerson').onclick=()=>memberCard(members.find(m=>m.id===r.author))
 }
 function markFilter(){
  if(!family)return
- $('#mine').setAttribute('aria-pressed',mine)
- $('#everyone').setAttribute('aria-pressed',!mine)
+ if(!$('#mine'))return
+ $('#mine').setAttribute('aria-pressed',mine&&!localMode.size)
+ $('#onlyLocal').setAttribute('aria-pressed',localMode.size===3)
+ $('#everyone').setAttribute('aria-pressed',!mine&&!localMode.size)
 }
 function filterMode(next){
- mine=next
+ mine=next;localMode.clear()
  sessionStorage.setItem('remiby.filter.'+selfId,mine?'mine':'all')
  markFilter();render()
 }
@@ -510,18 +530,19 @@ function frequencies(){
  }
  return [...map.values()].sort((a,b)=>b.used-a.used||b.last-a.last)
 }
-function buy(s,repeat=null,assignee=''){
+function buy(s,repeat=null,assignee='',qty=''){
  const name=productName(s);if(!name)return
  const match=db.goods.find(g=>!g.done&&norm(g.name)===norm(name))||db.goods.find(g=>norm(g.name)===norm(name))
  if(match&&!match.done)return toast(ru('Уже в списке','Already on your list'))
- if(match&&(!invite||access.edit&&access.complete)){if(!invite)match.assignee=assignee;match.repeat=repeat;match.priority=shoppingLevel;match.done=0;match.used++;match.added=Date.now()}
- else db.goods.push({assignee,repeat,priority:shoppingLevel,name,id:crypto.randomUUID(),done:0,used:1,added:Date.now()})
+ if(match&&(!invite||access.edit&&access.complete)){if(!invite)match.assignee=assignee;match.qty=qty;match.repeat=repeat;match.priority=shoppingLevel;match.done=0;match.used++;match.added=Date.now()}
+ else db.goods.push({qty,assignee,repeat,priority:shoppingLevel,name,id:crypto.randomUUID(),done:0,used:1,added:Date.now()})
  shoppingLevel=0;product.value='';commit()
 }
 $('#add').onsubmit=e=>{e.preventDefault();buy(product.value);product.focus()}
 product.oninput=suggest
 $('#suggest').onclick=e=>{const b=e.target.closest('[data-buy]');if(b)buy(b.dataset.buy)}
 function render(){
+ markFilter()
  drawBasketFire()
  document.documentElement.lang=en?'en':'ru'
  $('#settings').innerHTML=icon('tune');$('#settings').ariaLabel=ru('Настройки','Settings')
@@ -529,22 +550,32 @@ function render(){
  $('#create').innerHTML=icon('bell')+ru('Напомнить','Remind');$('#buyNow').innerHTML=icon('bag')+ru('Купить','Buy');$('#back').textContent=ru('‹  На главную','‹  Back')
  product.placeholder=ru('Добавить покупку','Add an item');product.ariaLabel=product.placeholder
  $('.plus').innerHTML=icon('plus');$('.plus').ariaLabel=ru('Добавить','Add')
- for(const shop of [false,true]){
- const data=shop?db.goods:db.tasks,visible=family&&mine?data.filter(r=>!r.assignee||r.assignee===selfId||!invite&&!eligible(shop).some(m=>m.id===r.assignee)&&r.assignee!=='owner'):data,active=visible.filter(r=>!r.done).sort((a,b)=>(b.priority||0)-(a.priority||0)||(shop?b.added-a.added:a.at-b.at)),done=visible.filter(r=>r.done).sort((a,b)=>b.done-a.done)
- const holder=$(shop?'#shopping':'#reminders'),opened=holder.querySelector('details')?.open
- $(shop?'#st':'#rt').innerHTML='<button data-list="'+(shop?'goods':'tasks')+'">'+icon(shop?'bag':'bell')+(shop?ru('Покупки','Shopping'):ru('Напоминания','Reminders'))+'<span>'+active.length+'</span><i>›</i></button>'
- const row=r=>`<div class="row" data-id="${r.id}"><button data-check ${invite&&(!canFinish||r.done&&!access.edit)?'disabled':''} aria-label="${r.done?ru('Вернуть','Restore'):ru('Отметить','Complete')} ${escapeHTML(r.name)}">${r.done?'✓':'<i class="circle"></i>'}</button>${shop?'<span class="food">'+food(r.name)+'</span>':''}<button class="item" ${invite&&(!access.edit&&!access.remove||r.done)?'disabled':''}>${escapeHTML(r.name)}${shop?'':'<small class="'+(!r.done&&r.at<Date.now()?'late':'')+'">'+timeIcon(r.at)+when(r)+'</small>'}${r.repeat?'<small>↻ '+repeatText(r.repeat)+'</small>':''}</button>${peopleButtons(r,shop)}${invite&&!access.edit?'':r.done&&invite&&!canFinish?'':r.done?'<button class="again" aria-label="'+ru('Повторить','Repeat')+'"><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 4 9l5 5M4 9h10a5 5 0 0 1 0 10h-3"/></svg></button>':fire(r.priority,r.id,r.name)}</div>`
- const empty=shop?ru('Список пуст','Your list is empty'):ru('Всё спокойно','All clear')
- if(shop&&location.hash==='#frequent'){
+ $('#plan').innerHTML=planGlyph+ru('Помощник','Assistant')
+ $('#plan').onclick=()=>openPlan()
+ for(const kind of ['reminder','todo','good']){
+ const shop=kind==='good',todo=kind==='todo',priv=family&&localMode.has(kind)
+ const source=priv?personal:db,guest=invite&&!priv
+ const list=shop?'goods':todo?'todos':'tasks'
+ const title=$(shop?'#st':todo?'#tt':'#rt')
+ const data=shop?source.goods:source.tasks.filter(r=>!!r.todo===todo),visible=family&&!priv&&mine?data.filter(r=>r.assignee===selfId):data,active=visible.filter(r=>!r.done).sort((a,b)=>(b.priority||0)-(a.priority||0)||(shop?b.added-a.added:todo?0:a.at-b.at)),done=visible.filter(r=>r.done).sort((a,b)=>b.done-a.done)
+ const holder=$(shop?'#shopping':todo?'#todos':'#reminders'),opened=holder.querySelector('details')?.open
+ title.innerHTML='<button data-list="'+list+'">'+(todo?todoGlyph:icon(shop?'bag':'bell'))+kindTitle(kind)+'<span>'+active.length+'</span><i>›</i></button>'
+ if(family){
+ title.insertAdjacentHTML('beforeend','<button class="scopePick" aria-label="'+kindTitle(kind)+' · '+(priv?ru('Моё','Mine'):ru('Общее','Shared'))+'">'+(priv?ru('Моё','Mine'):ru('Общее','Shared'))+' ⌄</button>')
+ title.lastChild.onclick=()=>{mine=false;if(priv)localMode.delete(kind);else localMode.add(kind);render()}
+ }
+ const row=r=>`<div class="row" data-id="${r.id}"><button data-check ${guest&&(!canFinish||r.done&&!access.edit)?'disabled':''} aria-label="${r.done?ru('Вернуть','Restore'):ru('Отметить','Complete')} ${escapeHTML(r.name)}">${r.done?'✓':'<i class="circle"></i>'}</button>${shop?'<span class="food">'+food(r.name)+'</span>':''}<button class="item" ${guest&&(!access.edit&&!access.remove||r.done)?'disabled':''}>${escapeHTML(r.name)}${shop||todo?(shop&&r.qty?'<small>'+escapeHTML(r.qty)+'</small>':''):'<small class="'+(!r.done&&r.at<Date.now()?'late':'')+'">'+timeIcon(r.at)+when(r)+'</small>'}${r.repeat?'<small>↻ '+repeatText(r.repeat)+'</small>':''}</button>${priv?'':peopleButtons(r,shop)}${guest&&!access.edit?'':r.done&&guest&&!canFinish?'':r.done?'<button class="again" aria-label="'+ru('Повторить','Repeat')+'"><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 4 9l5 5M4 9h10a5 5 0 0 1 0 10h-3"/></svg></button>':fire(r.priority,r.id,r.name)}</div>`
+ const empty=todo?ru('Пока нет задач','No tasks yet'):shop?ru('Список пуст','Your list is empty'):ru('Всё спокойно','All clear')
+ if(shop&&!priv&&location.hash==='#frequent'){
  const all=frequencies()
  $('#st').innerHTML='<button>'+icon('frequent')+ru('Мои покупки','My staples')+'</button>'
  holder.innerHTML=all.length?all.map(g=>'<button class="favorite" data-buy="'+escapeHTML(g.name)+'" '+(g.active?'disabled':'')+'><span class="food">'+food(g.name)+'</span><span>'+escapeHTML(g.name)+'</span><i>'+(g.active?'✓':'+')+'</i></button>').join(''):'<div class="empty">'+ru('Здесь появятся ваши покупки','Your purchases will appear here')+'</div>'
  holder.onclick=e=>{const b=e.target.closest('[data-buy]');if(b&&!b.disabled)buy(b.dataset.buy)}
  continue
  }
- const shown=shop||location.hash==='#tasks'?active:active.slice(0,5)
- holder.innerHTML=(active.length?shown.map(row).join(''):`<div class="empty">${drawing(shop)}<div><b>${empty}</b><small>${shop?ru('Отмечайте покупки прямо в магазине.','Check things off as you shop.'):ru('Здесь появятся ближайшие дела.','Upcoming reminders will appear here.')}</small></div></div>`)+(shown.length<active.length?'<button class="more" data-list="tasks">'+ru('Ещё','More')+' '+(active.length-shown.length)+' ›</button>':'')+(done.length?'<details '+(opened?'open':'')+'><summary>'+(shop?ru('Куплено','Bought'):ru('Выполнено','Completed'))+' · '+done.length+'</summary>'+done.map(row).join('')+'</details>':'')
- if(shop){
+ const shown=shop||location.hash==='#'+list?active:active.slice(0,5)
+ holder.innerHTML=(active.length?shown.map(row).join(''):`<div class="empty">${todo?todoGlyph:drawing(shop)}<div><b>${empty}</b><small>${todo?ru('Дела без срока','Things without a deadline'):shop?ru('Отмечайте покупки прямо в магазине.','Check things off as you shop.'):ru('Здесь появятся ближайшие дела.','Upcoming reminders will appear here.')}</small></div></div>`)+(shown.length<active.length?'<button class="more" data-list="'+list+'">'+ru('Ещё','More')+' '+(active.length-shown.length)+' ›</button>':'')+(done.length?'<details '+(opened?'open':'')+'><summary>'+(shop?ru('Куплено','Bought'):ru('Выполнено','Completed'))+' · '+done.length+'</summary>'+done.map(row).join('')+'</details>':'')
+ if(shop&&!priv){
  const button=document.createElement('button')
  button.className='favoritesLink'
  button.innerHTML=icon('frequent')+ru('Мои частые покупки','My staples')+'<i>›</i>'
@@ -557,8 +588,9 @@ function render(){
  holder.onclick=e=>{
  const r=data.find(x=>x.id===e.target.closest('.row')?.dataset.id);if(!r)return
  if(e.target.closest('[data-people]')){assignmentMenu(r,shop);return}
+ if(r.done&&todo){if(!guest||canFinish&&access.edit){r.done=0;commit()}return}
  if(r.done){
- if(invite&&(!canFinish||!access.edit))return
+ if(guest&&(!canFinish||!access.edit))return
  if(shop){if(data.some(g=>!g.done&&norm(g.name)===norm(r.name)))return toast(ru('Уже в списке','Already listed'));r.done=0;r.used++;r.added=Date.now();commit()}
  else{
  const d=new Date(r.at)
@@ -570,21 +602,21 @@ function render(){
  if(data.some(x=>!x.done&&x.at===r.at&&norm(x.name)===norm(r.name)))return toast(ru('Уже в списке','Already listed'))
  r.done=0;r.fired=false;r.priority=0
  localStorage.removeItem('alarm:'+r.id)
- commit();toast(when(r),()=>edit(r),ru('Изменить','Edit'))
+ commit();toast(when(r),()=>priv?reviewPlan([{...seed(kind),...r,private:true}],r):edit(r),ru('Изменить','Edit'))
  }
  return
  }
- if(invite&&!e.target.closest('[data-check]')&&!access.edit){
+ if(guest&&!e.target.closest('[data-check]')&&!access.edit){
  if(access.remove)deleteOnly(r,shop?'goods':'tasks')
  return
  }
- if(invite&&!canFinish&&e.target.closest('[data-check]'))return
+ if(guest&&!canFinish&&e.target.closest('[data-check]'))return
  if(e.target.closest('[data-check]')){
- if(!shop&&r.repeat&&!r.done){const before={...r};r.at=nextTime(r.at,r.repeat);r.fired=false;commit();if(invite)return;toast(when(r),()=>{Object.assign(r,before);commit()});return}
- const old=r.done;r.done=old?0:Date.now();if(shop&&r.done&&r.repeat)r.next=nextTime(r.done,r.repeat);commit()
- if(invite)return
+ if(!shop&&!todo&&r.repeat&&!r.done){const before={...r};r.at=nextTime(r.at,r.repeat);r.fired=false;commit();if(guest)return;toast(when(r),()=>{Object.assign(r,before);commit()});return}
+ const old=r.done;r.done=old?0:Date.now();if((shop||todo)&&r.done&&r.repeat)r.next=nextTime(r.done,r.repeat);commit()
+ if(guest)return
  toast(old?ru('Возвращено','Restored'):shop?ru('Куплено','Bought'):ru('Готово','Done'),()=>{r.done=old;commit()})
- }else if(e.target.closest('button,.food')){if(shop)buyModal(r);else edit(r)}
+ }else if(e.target.closest('button,.food')){if(priv||todo)reviewPlan([{...seed(kind),...r,private:priv}],r);else if(shop)buyModal(r);else edit(r)}
  }
  }
  suggest()
@@ -706,6 +738,8 @@ function buyModal(r){
  modal(ru('Купить','Buy'),'<textarea id="rename" rows="2" placeholder="'+ru('Что купить?','What to buy?')+'"></textarea><div class="bar orderHead"><b id="popular"></b>' + '</div><div class="grid grocery"></div><small id="warning"></small><button id="save" class="primary wide">'+ru(r?'Сохранить':'Добавить',r?'Save':'Add')+'</button>'+(r?'<button class="wide danger" id="remove">'+ru('Удалить','Delete')+'</button>':''))
  const field=$('#rename')
  field.value=r?.name||''
+ field.insertAdjacentHTML('afterend','<input id="quantity" maxlength="60" placeholder="'+ru('Количество · например, 2 кг','Quantity · e.g. 2 kg')+'" aria-label="'+ru('Количество','Quantity')+'">')
+ $('#quantity').value=r?.qty||''
  const picks=[2,1,3,0,25,5,7,11,6,24,4,23,8,12,10,13,15,16,18,19,22]
  const old=frequencies().filter(g=>!g.active)
  const options=[...old.slice(0,4),...picks.map(i=>({name:foods[i][en?2:1]})),...old,...foods.map(f=>({name:f[en?2:1]}))]
@@ -720,14 +754,14 @@ function buyModal(r){
  $('#save').disabled=!q
  }
  const submit=()=>{
- const name=productName(field.value)
+ const parsedGood=quantityOf(productName(field.value)),name=parsedGood.name,qty=$('#quantity').value.trim()||parsedGood.qty
  if(!name)return
  if(db.goods.some(g=>g!==r&&norm(g.name)===norm(name)&&(r||!g.done))){$('#warning').textContent=ru('Уже в списке','Already listed');return}
  const repeat=cycle.get()
- if(r){r.name=name;r.assignee=cycle.who();r.priority=goodLevel;r.repeat=repeat;if(r.done&&repeat)r.next=nextTime(r.done,repeat);commit()}else{shoppingLevel=goodLevel;buy(name,repeat,cycle.who())}
+ if(r){r.name=name;r.qty=qty;r.assignee=cycle.who();r.priority=goodLevel;r.repeat=repeat;if(r.done&&repeat)r.next=nextTime(r.done,repeat);commit()}else{shoppingLevel=goodLevel;buy(name,repeat,cycle.who(),qty)}
  dialog.close()
  }
- $('.grocery').onclick=e=>{const b=e.target.closest('button');if(b){field.value=b.dataset.name;fill();if(!r)submit()}}
+ $('.grocery').onclick=e=>{const b=e.target.closest('button');if(b){field.value=b.dataset.name;fill()}}
  $('#save').onclick=submit
  field.oninput=fill
  field.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();submit()}}
@@ -906,7 +940,7 @@ function edit(r){
  toast(when(entry))
  }
 }
-$('#create').onclick=()=>edit()
+$('#create').onclick=()=>localMode.has('reminder')?reviewPlan([seed('reminder')]):edit()
 let audio,install
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();install=e})
 document.addEventListener('pointerdown',()=>{if(window.AudioContext){audio??=new AudioContext();if(audio.state==='suspended')audio.resume()}},{passive:true})
@@ -949,10 +983,10 @@ async function ring(r){
  $('#silence').onclick=stopAlarm
  if(access.scope!=='tasks'&&queue.some(x=>/спис(?:ок|ка|ке|ку) покупок|провер\S* покупк|shopping list|grocery list/i.test(x.name))){
  $('#silence').insertAdjacentHTML('beforebegin',actionButton('goShopping',ru('Открыть покупки','Open shopping list'),'primary'))
- $('#goShopping').onclick=()=>{stopAlarm();if(dialog.open)dialog.close();if(family)filterMode(true);location.hash='goods';window.scrollTo(0,0)}
+ $('#goShopping').onclick=()=>{stopAlarm();if(dialog.open)dialog.close();if(family)filterMode(false);location.hash='goods';window.scrollTo(0,0)}
  }
  if(invite&&$('#snooze'))$('#snooze').remove()
- if($('#snooze'))$('#snooze').onclick=()=>{for(const x of queue){if(x.occurrence){db.tasks.push({name:x.name,id:crypto.randomUUID(),at:later(10),priority:x.priority});continue}x.at=later(10);x.fired=false;x.range=false}stopAlarm();commit()}
+ if($('#snooze'))$('#snooze').onclick=()=>{for(const x of queue){if(x.occurrence){(x.isPrivate?personal:db).tasks.push({name:x.name,id:crypto.randomUUID(),at:later(10),priority:x.priority});continue}x.at=later(10);x.fired=false;x.range=false}stopAlarm();commit()}
  if(!alarm.open)alarm.showModal()
  clearTimeout(timer)
  if(seconds||!source)timer=setTimeout(stopAlarm,source?seconds*1000:6000)
@@ -965,20 +999,30 @@ function alertForMe(r){
  return !family||!r.assignee||r.assignee===selfId||(!invite&&!eligible(false).some(m=>m.id===r.assignee))
 }
 function tick(){
+ if(family){
+ let changed=false
+ for(const r of [...personal.tasks,...personal.goods]){
+ if(r.done&&r.repeat&&r.next&&r.next<=Date.now()){r.done=0;changed=true}
+ if(r.todo||!r.at||r.done||r.fired||r.at>Date.now()||db.muted)continue
+ r.fired=true;changed=true
+ if(r.repeat){r.at=nextTime(r.at,r.repeat);r.fired=false;ring({...r,occurrence:true,isPrivate:true})}else ring(r)
+ }
+ if(changed)commit()
+ }
  if(family&&!connected)return
  let changed=false
- if(!invite)for(const g of db.goods)if(g.done&&g.repeat&&g.next&&g.next<=Date.now()){g.done=0;g.added=Date.now();changed=true}
- if(!invite)for(const r of db.tasks)if(!r.done&&r.repeat&&r.at<=Date.now()){
+ if(!invite)for(const g of [...db.goods,...db.tasks.filter(x=>x.todo)])if(g.done&&g.repeat&&g.next&&g.next<=Date.now()){g.done=0;g.added=Date.now();changed=true}
+ if(!invite)for(const r of db.tasks)if(!r.todo&&!r.done&&r.repeat&&r.at<=Date.now()){
  const last=r.at
  r.at=nextTime(last,r.repeat);r.last=last;r.fired=false;changed=true
  }
  if(changed)commit()
- for(const r of db.tasks)if(alertForMe(r)&&r.repeat&&r.last&&!r.done&&localStorage.getItem('repeat:'+r.id)!==String(r.last)){
+ for(const r of db.tasks)if(!r.todo&&alertForMe(r)&&r.repeat&&r.last&&!r.done&&localStorage.getItem('repeat:'+r.id)!==String(r.last)){
  localStorage.setItem('repeat:'+r.id,String(r.last))
  if(!db.muted&&Date.now()-r.last<86400000&&localStorage.getItem('alarm:'+r.id)!==String(r.last))ring({...r,occurrence:true})
  }
  if(db.muted)return
- const due=db.tasks.filter(r=>alertForMe(r)&&!r.done&&!r.fired&&r.at<=Date.now())
+ const due=db.tasks.filter(r=>!r.todo&&alertForMe(r)&&!r.done&&!r.fired&&r.at<=Date.now())
  if(!due.length)return
  for(const r of due){r.fired=true;if(family)localStorage.setItem('alarm:'+r.id,String(r.at))}
  commit();for(const r of due)ring(r)
@@ -1007,7 +1051,7 @@ function settings(){
  $('#install').onclick=async()=>{if(install){await install.prompt();install=null}else $('#help').textContent=ru('В меню браузера выберите «Добавить на главный экран».','Choose Add to Home Screen in your browser menu.')}
 }
 $('#settings').onclick=settings
-window.onstorage=e=>{if(!family&&e.key===dbKey){db=read();en=db.lang==='en';render()}}
+window.onstorage=e=>{if(family&&e.key==='remiby.1'&&e.newValue){personal=JSON.parse(e.newValue);privateSnapshot=JSON.stringify(personal);render()}if(!family&&e.key===dbKey){db=read();en=db.lang==='en';render()}}
 document.onvisibilitychange=()=>{if(!document.hidden){tick();render()}}
 render();view();startFamily();sharedShortcut();tick();setInterval(tick,2000);setInterval(render,60000)
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>toast(ru('Офлайн-режим недоступен','Offline mode unavailable')))

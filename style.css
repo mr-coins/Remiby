@@ -309,3 +309,76 @@ dialog:has(.profileScroll) #content{min-height:0;display:flex;flex-direction:col
 @media(prefers-reduced-motion:reduce){.roleGroups summary svg:last-child,.roleChoices button{transition:none}}
 .roleGroups summary,.accessOptions summary{color:#282828}
 @media(min-width:521px){.roleGroups summary{min-height:48px}.profileScroll .joinInfo{margin-bottom:12px}.identityLine{margin-bottom:14px}.roleChoices{padding-bottom:12px}}
+/* Planner */
+.fixedTop .intro{display:grid;grid-template-columns:1.35fr 1.12fr .9fr;gap:6px}
+.intro #create,.intro #buyNow,.intro #plan{font-size:clamp(12px,3.55vw,15px);letter-spacing:-.25px;min-height:48px;gap:5px;border-radius:15px}
+.intro #create,.intro #buyNow{background:white;color:#303543;border:1px solid #e0e2e7}
+.intro #plan,.planFoot .primary,#analyze{background:#232630;color:#fff;box-shadow:none}
+.intro svg{width:18px;height:18px}
+@media(max-width:380px){.intro #create svg,.intro #buyNow svg{display:none}.intro #plan{gap:2px}.intro #plan svg{width:15px}}
+.columns{grid-template-columns:1fr 1fr}
+.columns>section{min-width:0}
+.columns>section:last-child{grid-column:2;grid-row:1 / span 2}
+@media(max-width:740px){.columns{display:flex;flex-direction:column;align-items:stretch}.columns>section:nth-child(2){order:3}}
+body[data-view=todos] .columns{display:block}
+body[data-view=todos] .columns section:not(#todoSection),body:is([data-view=goods],[data-view=tasks],[data-view=frequent]) #todoSection{display:none}
+
+body[data-scope=goods] #todoSection{display:none}
+body[data-scope=tasks] .fixedTop .intro,body[data-scope=goods] .fixedTop .intro{grid-template-columns:1.3fr 1fr}
+body[data-scope=goods] .columns>section:last-child{grid-column:1}
+.columns h2{gap:4px}
+.columns h2 [data-list]{font-size:clamp(15px,4.35vw,18px);gap:6px;min-width:0}
+.columns h2:has(.scopePick) i{display:none}
+.columns h2 .scopePick{width:auto;flex:none;background:#f3f4f6;font-size:12px;min-height:34px;padding:6px 10px;color:#535964;border-radius:20px;letter-spacing:0}
+#todoSection .empty svg{width:42px;height:42px;margin:auto;color:#b0b5bf}
+#quantity{width:100%;font-size:15px;margin:8px 0}
+.composer{background:#f5f6f8;border-radius:20px;padding:12px;border:1px solid #eaebee}
+.composer:focus-within{border-color:#a2a7b2}
+#thought{display:block;resize:vertical;width:100%;min-height:130px;max-height:34dvh;padding:6px;line-height:1.5;font-size:17px;background:none;outline:none;border:none}
+#dictate:not([hidden]),#analyze{display:flex;justify-content:center;align-items:center;gap:8px}
+#dictate{margin:4px auto 0;background:white;border-radius:30px;box-shadow:0 1px 4px #10152012;font-size:14px}
+#dictate[aria-pressed=true]{color:#b53429}
+.privacy{display:block;text-align:center;font-size:12px;color:#676d78;margin:10px auto 0;max-width:320px}
+.plain{background:transparent;color:#555c68;font-size:14px}
+dialog[open]:has(.review){display:flex;flex-direction:column;overflow:hidden;max-height:92dvh;padding-bottom:0}
+dialog:has(.review) #content{display:flex;flex-direction:column;min-height:0}
+.review{overflow:auto;overscroll-behavior:contain;padding:0 2px 12px;scroll-padding:8px}
+.review summary,.review details p,.planHint{font-size:14px;color:var(--dim);overflow-wrap:anywhere}
+.draft{padding:12px;border:1px solid #e3e5e9;border-radius:18px;margin-top:10px}
+.draftHead,.draftLine,.draftMeta{display:flex;gap:5px;align-items:center}
+.draftHead>svg{width:17px;flex:none}
+.draftHead .discard{margin-left:auto;background:none;font-size:21px;padding:0;width:36px;min-height:36px;color:var(--dim)}
+.draft select,.draftMeta label{padding:6px 7px;min-height:36px;font-size:13px;border-radius:11px;width:auto;max-width:100%;background:#f2f3f6}
+.draftHead select:first-of-type{background:white;padding:0;font-weight:600;font-size:14px}
+.draftLine input,.draft input[type=datetime-local]{width:100%;font-size:16px;padding:10px;margin:5px 0;border-radius:12px;min-width:0}
+.draftLine [data-p=qty]{width:29%;flex:none}
+.draftMeta{flex-wrap:wrap;margin-top:4px}
+.draftMeta input{padding:0;width:48px;font-size:16px;background:white;border-radius:5px;text-align:center}
+.planFoot{padding:10px 0 max(15px,env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+.planFoot #keep{position:static;margin:0}
+#issue:not(:empty){display:block;color:#a43722;margin-bottom:6px}
+@media(max-width:400px){.columns h2:has(.scopePick) [data-list]>svg{display:none}.draft{padding:9px}.draftHead{gap:3px}}
+
+/* Bottom actions */
+main{padding-bottom:calc(112px + env(safe-area-inset-bottom))}
+main>.intro{position:fixed;z-index:8;bottom:calc(12px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(488px,calc(100% - 22px));margin:0;padding:6px;display:grid;grid-template-columns:1fr .85fr 1.3fr;gap:5px;background:rgba(255,255,255,.94);border:1px solid #ffffff;box-shadow:0 4px 25px #2025371c,0 1px 4px #20253712;backdrop-filter:blur(18px);border-radius:24px}
+main>.intro:is(nav) button:is(#create,#buyNow,#plan){display:flex;flex-direction:column;gap:4px;min-height:58px;padding:7px 2px;border:none;border-radius:18px;font-size:clamp(11px,3.4vw,14px);line-height:1.2}
+main>.intro button:is(#create,#buyNow){background:#f1f2f5;color:#292f3d}
+main>.intro button:is(#create,#buyNow,#plan) svg{display:block;width:21px;height:21px}
+main>.intro button#plan{background:#232731;color:#fff}
+body:is([data-scope=tasks],[data-scope=goods]) main>.intro{grid-template-columns:1fr 1.3fr}
+#notice{bottom:calc(96px + env(safe-area-inset-bottom))}
+.visibility{grid-template-columns:1fr 1.4fr 1fr}
+.visibility button{font-size:clamp(12px,3.4vw,14px)}
+.familyBar{margin-top:2px}
+.familyBar #shareMenu{min-height:34px;font-size:13px;background:none;padding:4px 8px}
+.columns h2 .scopePick{min-height:38px}
+.columns .row{scroll-margin-bottom:112px}
+@media(max-width:360px){.draftHead select{font-size:12px;max-width:44%}.draftHead .discard{width:24px}.draftHead svg{display:none}}
+
+.draft .target,.draft .opInput{display:block;width:100%;margin:8px 0;padding:10px 9px;font-size:15px;border-radius:11px}
+.draft .target{max-width:100%;text-overflow:ellipsis}
+.draft .was{line-height:1.45;font-weight:600;font-size:15px;margin:8px 0;overflow-wrap:anywhere}
+.draft small{overflow-wrap:anywhere;color:#656b79}
+.draft .draftHead b{font-size:16px}
+.draftHead .discard{flex:none}
