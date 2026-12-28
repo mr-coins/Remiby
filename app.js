@@ -295,3 +295,4 @@ document.onvisibilitychange=()=>{if(!document.hidden){tick();render()}}
 render();view();tick();setInterval(tick,2000);setInterval(render,60000)
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>toast(ru('Офлайн-режим недоступен','Offline mode unavailable')))
 
+function permitted(){return window.Notification?.permission==='granted'}
