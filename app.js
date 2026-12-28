@@ -36,12 +36,70 @@ const norm=s=>s.trim().toLowerCase().replaceAll('ё','е').replace(/\s+/g,' ')
 const foods=[
  ['🥔','Картошка','Potatoes','картоф|картош|potato'],['🥛','Молоко','Milk','молок|milk'],['🍞','Хлеб','Bread','хлеб|батон|bread'],['🥚','Яйца','Eggs','яйц|egg'],['🧀','Сыр','Cheese','сыр|cheese'],['🍗','Куриное филе','Chicken fillet','филе|ножк|окороч|грудк|бедр|fillet|drumstick'],['🐓','Целая курица','Whole chicken','куриц|курин|chicken'],['🍅','Помидоры','Tomatoes','томат|помид|tomato'],['🥒','Огурцы','Cucumbers','огур|cucumber'],['🥕','Морковь','Carrots','морков|carrot'],['🧅','Лук','Onion','лук|onion'],['🍏','Яблоки','Apples','яблок|apple'],['🍌','Бананы','Bananas','банан|banana'],['🧈','Масло','Butter','масл|butter'],['🥩','Мясо','Meat','мяс|говяд|свинин|beef|meat'],['🐟','Рыба','Fish','рыб|лосос|fish'],['☕','Кофе','Coffee','коф|coffee'],['🍵','Чай','Tea','чай|tea'],['💧','Вода','Water','вод[ау]|water'],['🍚','Рис','Rice','рис|rice'],['🧻','Бумага','Paper towels','бумаг|paper'],['🧼','Мыло','Soap','мыло|soap'],['🍝','Макароны','Pasta','макарон|паста|pasta'],['🍗','Куриные ножки','Chicken legs','голен|legs']]
 const food=s=>foods.find(f=>new RegExp(f[3]).test(norm(s)))?.[0]||'🛍️'
+const priorityName=n=>[ru('Без срочности','Normal'),ru('Срочно','Urgent'),ru('Очень срочно','Very urgent'),ru('В первую очередь','Top priority')][n]
+const flame=n=>'<svg viewBox="0 0 24 24" fill="'+(n?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 22C5 22 2 15 6 9c0 2 1 3 2 3C7 7 13 5 11 2c5 2 6 6 5 9 1-1 2-2 2-4 6 9 1 15-6 15Z"/>'+(n?'<path stroke="none" fill="white" d="M12 20q-4-1 0-7 5 6 0 7Z"/>':'')+'</svg>'+(n?'<sup>'+n+'</sup>':'')
+function fire(n=0,id='',name=''){
+ const title=priorityName(n)+' · '+ru('Удерживайте для выбора','Hold to choose')
+ return '<button type="button" class="fire level'+n+'" data-key="'+id+'" data-level="'+n+'" title="'+title+'" aria-label="'+escapeHTML(name)+' · '+title+'">'+flame(n)+'</button>'
+}
+let shoppingLevel=0,taskLevel=0,goodLevel=0
+const picker=document.createElement('dialog')
+picker.className='priorityPicker'
+document.body.append(picker)
+function setLevel(b,n){
+ const key=b.dataset.key
+ if(key==='basket'){shoppingLevel=n;b.outerHTML=fire(n,key,ru('Покупка','Item'));return}
+ if(key==='task'||key==='good'){
+ if(key==='task')taskLevel=n;else goodLevel=n
+ b.outerHTML=fire(n,key,ru('Срочность','Priority'));return
+ }
+ const row=[...db.tasks,...db.goods].find(x=>x.id===key)
+ if(!row)return
+ row.priority=n;commit()
+ const moved=document.querySelector('.fire[data-key="'+key+'"]')
+ if(moved){
+ const box=moved.closest('.row').parentElement
+ if(box.scrollHeight>box.clientHeight)box.scrollTop=moved.getBoundingClientRect().top-box.getBoundingClientRect().top+box.scrollTop-8
+ moved.focus({preventScroll:true})
+ }
+ toast(priorityName(n))
+}
+function chooseLevel(b){
+ if(picker.open)return
+ picker.innerHTML='<div class="heading"><h2>'+ru('Срочность','Priority')+'</h2><button type="button">×</button></div>'+[0,1,2,3].map(n=>'<button class="wide priorityOption" data-n="'+n+'" aria-pressed="'+(Number(b.dataset.level)===n)+'"><span class="level'+n+'">'+flame(n)+'</span>'+priorityName(n)+'</button>').join('')
+ picker.onclick=e=>{
+ const choice=e.target.closest('[data-n]')
+ if(choice){picker.close();setLevel(b,Number(choice.dataset.n))}
+ else if(e.target.closest('button'))picker.close()
+ }
+ picker.showModal()
+}
+let hold,down
+function cancelHold(){clearTimeout(hold);down=null}
+document.addEventListener('pointerdown',e=>{
+ const b=e.target.closest('.fire');if(!b||e.button!==0)return
+ cancelHold();down=[e.clientX,e.clientY]
+ hold=setTimeout(()=>{cancelHold();if(b.isConnected)chooseLevel(b)},480)
+},true)
+document.addEventListener('pointermove',e=>{if(down&&Math.hypot(e.clientX-down[0],e.clientY-down[1])>10)cancelHold()},true)
+for(const ev of ['pointerup','pointercancel'])document.addEventListener(ev,cancelHold,true)
+document.addEventListener('contextmenu',e=>{const b=e.target.closest('.fire');if(b){e.preventDefault();cancelHold();chooseLevel(b)}},true)
+document.addEventListener('click',e=>{
+ const b=e.target.closest('.fire');if(!b)return
+ e.stopPropagation();e.preventDefault()
+ if(!picker.open)setLevel(b,(Number(b.dataset.level)+1)%4)
+},true)
+document.addEventListener('keydown',e=>{const b=e.target.closest('.fire');if(b&&e.key==='ArrowDown'){e.preventDefault();chooseLevel(b)}})
+function drawBasketFire(){
+ $('#add .fire')?.remove()
+ $('.plus').insertAdjacentHTML('beforebegin',fire(shoppingLevel,'basket',ru('Покупка','Item')))
+}
 function view(){
  const mode=location.hash.slice(1)
  document.body.dataset.view=mode
  $('#back').hidden=!['tasks','goods'].includes(mode)
  $('#add').hidden=mode!=='goods'
- if(mode!=='goods')product.value=''
+ if(mode!=='goods'){product.value='';shoppingLevel=0;drawBasketFire()}
  suggest();window.scrollTo(0,0)
 }
 window.onhashchange=view
@@ -67,14 +125,15 @@ function buy(s){
  const name=s.trim();if(!name)return
  const match=db.goods.find(g=>norm(g.name)===norm(name))
  if(match&&!match.done)return toast(ru('Уже в списке','Already on your list'))
- if(match){match.done=0;match.used++;match.added=Date.now()}
- else db.goods.push({name,id:crypto.randomUUID(),done:0,used:1,added:Date.now()})
- product.value='';commit()
+ if(match){match.priority=shoppingLevel;match.done=0;match.used++;match.added=Date.now()}
+ else db.goods.push({priority:shoppingLevel,name,id:crypto.randomUUID(),done:0,used:1,added:Date.now()})
+ shoppingLevel=0;product.value='';commit()
 }
 $('#add').onsubmit=e=>{e.preventDefault();buy(product.value);product.focus()}
 product.oninput=suggest
 $('#suggest').onclick=e=>{const b=e.target.closest('[data-buy]');if(b)buy(b.dataset.buy)}
 function render(){
+ drawBasketFire()
  document.documentElement.lang=en?'en':'ru'
  $('#settings').innerHTML=icon('tune');$('#settings').ariaLabel=ru('Настройки','Settings')
  $('#today').textContent=fmt(Date.now(),{weekday:'long',day:'numeric',month:'long'})
@@ -82,10 +141,10 @@ function render(){
  product.placeholder=ru('Добавить покупку','Add an item');product.ariaLabel=product.placeholder
  $('.plus').innerHTML=icon('plus');$('.plus').ariaLabel=ru('Добавить','Add')
  for(const shop of [false,true]){
- const data=shop?db.goods:db.tasks,active=data.filter(r=>!r.done).sort((a,b)=>shop?b.added-a.added:a.at-b.at),done=data.filter(r=>r.done).sort((a,b)=>b.done-a.done)
+ const data=shop?db.goods:db.tasks,active=data.filter(r=>!r.done).sort((a,b)=>(b.priority||0)-(a.priority||0)||(shop?b.added-a.added:a.at-b.at)),done=data.filter(r=>r.done).sort((a,b)=>b.done-a.done)
  const holder=$(shop?'#shopping':'#reminders'),opened=holder.querySelector('details')?.open
  $(shop?'#st':'#rt').innerHTML='<button data-list="'+(shop?'goods':'tasks')+'">'+icon(shop?'bag':'bell')+(shop?ru('Покупки','Shopping'):ru('Напоминания','Reminders'))+'<span>'+active.length+'</span><i>›</i></button>'
- const row=r=>`<div class="row" data-id="${r.id}"><button data-check aria-label="${r.done?ru('Вернуть','Restore'):ru('Отметить','Complete')} ${escapeHTML(r.name)}">${r.done?'✓':'<i class="circle"></i>'}</button>${shop?'<span class="food">'+food(r.name)+'</span>':''}<button class="item">${escapeHTML(r.name)}${shop?'':'<small class="'+(!r.done&&r.at<Date.now()?'late':'')+'">'+when(r)+'</small>'}</button></div>`
+ const row=r=>`<div class="row" data-id="${r.id}"><button data-check aria-label="${r.done?ru('Вернуть','Restore'):ru('Отметить','Complete')} ${escapeHTML(r.name)}">${r.done?'✓':'<i class="circle"></i>'}</button>${shop?'<span class="food">'+food(r.name)+'</span>':''}<button class="item">${escapeHTML(r.name)}${shop?'':'<small class="'+(!r.done&&r.at<Date.now()?'late':'')+'">'+when(r)+'</small>'}</button>${fire(r.priority,r.id,r.name)}</div>`
  const empty=shop?ru('Список пуст','Your list is empty'):ru('Всё спокойно','All clear')
  holder.innerHTML=(active.length?active.map(row).join(''):`<div class="empty">${drawing(shop)}<div><b>${empty}</b><small>${shop?ru('Отмечайте покупки прямо в магазине.','Check things off as you shop.'):ru('Здесь появятся ближайшие дела.','Upcoming reminders will appear here.')}</small></div></div>`)+(done.length?'<details '+(opened?'open':'')+'><summary>'+(shop?ru('Куплено','Bought'):ru('Выполнено','Completed'))+' · '+done.length+'</summary>'+done.map(row).join('')+'</details>':'')
  holder.onclick=e=>{
@@ -101,8 +160,8 @@ function render(){
 function remove(r,key){db[key]=db[key].filter(x=>x!==r);dialog.close();commit();toast(ru('Удалено','Deleted'),()=>{db[key].push(r);commit()})}
 function editGood(r){
  modal(ru('Покупка','Shopping item'),'<input class="wide" id="rename"><button id="renameOk" class="primary wide">'+ru('Сохранить','Save')+'</button><button id="remove" class="danger wide">'+ru('Удалить','Delete')+'</button>')
- $('#rename').value=r.name
- $('#renameOk').onclick=()=>{const name=$('#rename').value.trim();if(!name||db.goods.some(g=>g!==r&&norm(g.name)===norm(name)))return $('#rename').focus();r.name=name;dialog.close();commit()}
+ goodLevel=r.priority||0;$('#rename').insertAdjacentHTML('afterend',fire(goodLevel,'good',ru('Срочность','Priority')));$('#rename').value=r.name
+ $('#renameOk').onclick=()=>{const name=$('#rename').value.trim();if(!name||db.goods.some(g=>g!==r&&norm(g.name)===norm(name)))return $('#rename').focus();r.priority=goodLevel;r.name=name;dialog.close();commit()}
  $('#remove').onclick=()=>remove(r,'goods')
 }
 const later=m=>Math.ceil((Date.now()+m*60000)/60000)*60000
@@ -136,7 +195,7 @@ function edit(r){
   const input=$('#task');input.value=r?.name||''
  let manual=false,parsed=null,typed='',rec,baseTime=at
  input.insertAdjacentHTML('afterend','<button id="mic" aria-label="'+ru('Голосовой ввод','Voice input')+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/></svg></button><small id="speech"></small>')
- const mic=$('#mic'),status=$('#speech')
+ taskLevel=r?.priority||0;input.insertAdjacentHTML('afterend',fire(taskLevel,'task',ru('Срочность','Priority')));const mic=$('#mic'),status=$('#speech')
  function understand(spoken){
  parsed=parseTime(typed)
  if(parsed){at=parsed.at;range=false;custom=false;if(spoken&&parsed.name)input.value=parsed.name;draw()}
@@ -211,7 +270,7 @@ function edit(r){
  $('#save').onclick=()=>{
  if(!input.value.trim()||at<=Date.now())return refresh()
  const entry=r||{id:crypto.randomUUID()}
- Object.assign(entry,{at,range,name:(!manual&&parsed?.name||input.value.trim()),done:0,fired:false})
+ Object.assign(entry,{priority:taskLevel,at,range,name:(!manual&&parsed?.name||input.value.trim()),done:0,fired:false})
  if(!r)db.tasks.push(entry)
  dialog.close();commit()
  toast(when(entry),()=>calendar(entry),ru('В календарь','Calendar'))
@@ -237,11 +296,19 @@ function stopAlarm(){
 alarm.oncancel=stopAlarm
 function pulse(ctx){
  const rate=ctx.sampleRate,b=ctx.createBuffer(1,3*rate,rate),x=b.getChannelData(0)
- for(const [start,vol] of [[0,.75],[.24,.56],[.78,1],[1.02,.7],[1.26,.48]]){
- for(let i=0;i<rate;i++){
- const t=i/rate,p=2*Math.PI*((db.sound==='soft'?554:815)*t+1.6*(1-Math.exp(-22*t)))
- x[Math.round(rate*start)+i]+=.23*vol*Math.min(1,t/.012)*Math.exp(-5*t)*(Math.sin(p)+.26*Math.sin(p*2.013)*Math.exp(-4*t)+.1*Math.sin(p*3.91)*Math.exp(-10*t))
- }}
+ const soft=db.sound==='soft'
+ // Two distinct calls, with a longer final pulse and a short quiet gap.
+ for(const [start,duration,gain] of [[0,.39,.77],[.44,.39,.91],[1.12,.32,.88],[1.49,.32,.94],[1.87,.76,1]]){
+  const startSample=Math.round(rate*start)
+  for(let i=0;i<duration*rate;i++){
+   const t=i/rate,u=t/duration
+   const f=soft?487:675
+   const p=2*Math.PI*(f*t+(soft?1.1:3.5)*(1-Math.exp(-24*t))+.045*Math.sin(2*Math.PI*5*t))
+   const env=Math.sin(Math.PI/2*Math.min(1,t/.022,(duration-t)/.09))**2
+   const wave=.6*Math.sin(p)+.26*Math.sin(p*1.503)+.14*Math.sin(p*2.01)
+   x[startSample+i]=(soft?.48:.94)*gain*env*(1-.26*u)*wave
+  }
+ }
  return b
 }
 async function ring(r){
@@ -254,7 +321,7 @@ async function ring(r){
  }
  alarm.innerHTML='<div class="alertSymbol">'+icon('bell')+'</div><small>'+clock(Date.now())+'</small><h2></h2><p></p><button class="primary wide" id="silence">'+ru('Остановить','Stop')+'</button>'+(r.id==='test'?'':'<button class="wide" id="snooze">'+ru('Отложить на 10 минут','Snooze 10 min')+'</button>')
  alarm.querySelector('h2').textContent=queue.map(x=>x.name).join(' · ')
- alarm.querySelector('p').textContent=!source?ru('Без звука','Silent'):seconds?seconds+ru(' секунд',' seconds'):ru('Пока не выключите','Until stopped')
+ alarm.querySelector('p').textContent=!source?ru('Без звука','Silent'):seconds?seconds+ru(seconds===3?' секунды':' секунд',' seconds'):ru('Пока не выключите','Until stopped')
  $('#silence').onclick=stopAlarm
  if($('#snooze'))$('#snooze').onclick=()=>{for(const x of queue){x.at=later(10);x.fired=false;x.range=false}stopAlarm();commit()}
  if(!alarm.open)alarm.showModal()

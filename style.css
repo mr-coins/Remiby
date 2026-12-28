@@ -109,3 +109,14 @@ main{padding-top:0}
 .alertSymbol{margin:0 auto 13px;display:grid;place-items:center;width:66px;height:66px;border-radius:50%;background:#eceeff;color:var(--blue)}
 .alertSymbol svg{width:30px;height:30px}
 .alarm p{color:var(--dim);margin-bottom:16px}
+.fire,.row button.fire,.priorityOption span{width:44px;height:44px;background:transparent;display:grid;place-items:center;position:relative;flex:none;padding:0;user-select:none;-webkit-touch-callout:none}
+.fire svg,.priorityOption svg{width:24px;height:24px;pointer-events:none}
+.level0{color:#858a93}.level1{color:#c56504}.level2{color:#da450a}.level3{color:#bc1535}
+.fire sup,.priorityOption sup{position:absolute;right:0;top:0;font-size:12px;line-height:16px}
+#add{gap:2px}#add input{padding:9px 4px 9px 7px}
+#task{padding-right:98px}
+#content>.fire{position:absolute;right:51px;top:6px}
+#content>.fire[data-key=good]{right:4px;top:10px}
+#rename{padding-right:52px}
+.priorityOption{display:flex;align-items:center;text-align:left;gap:10px;padding:6px 14px}
+.priorityPicker{max-width:380px}
