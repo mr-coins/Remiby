@@ -3,7 +3,7 @@ const inviteKey='remiby.invitation'
 const localMode=new Set()
 let personal=JSON.parse(localStorage.getItem('remiby.1')||'{"tasks":[],"goods":[]}')
 let privateSnapshot=JSON.stringify(personal)
-let mine=false,filterReady=false
+
 let selfId='owner',roster=[],joining=null
 let access={scope:'both',edit:false,remove:false,complete:false},pendingInvite=false
 let registered=false,members=[],canFinish=false,link='',label='',started=false,importing=false
@@ -18,7 +18,7 @@ if(family){
  sessionStorage.removeItem(inviteKey)
  history.replaceState(null,'','/family')
  }else if(fragment.startsWith('share=')){
- link=fragment.slice(6)
+ link=longKey(fragment.slice(6))
  history.replaceState(null,'','/family')
  }else if(fragment.startsWith('join=')){
  sessionStorage.setItem(inviteKey,fragment.slice(5))
@@ -86,7 +86,7 @@ async function sync(rotate=false){
  const changed=peopleChanged||rightsChanged||code!==res.code||JSON.stringify(members)!==JSON.stringify(res.members||[])||canFinish!==res.finish
  registered=res.registered;members=res.members||[];code=res.code;label=res.label;canFinish=res.finish;rev=res.rev
  if(changed){render();if(dialog.open&&$('#share')&&!content.inert)familyMenu()}
- $('#shareMenu').textContent=ru('Общий список','Shared list')+(members.length?' · '+members.length:'')
+ $('#shareMenu').textContent=ru('Участники и доступ','Members & access')+(members.length?' · '+members.length:'')
  if(res.data){
  const next=structuredClone(res.data)
  for(const k of ['tasks','goods'])db[k]=dirty?mergeRows(base[k],db[k],next[k]):next[k]
@@ -118,14 +118,15 @@ async function sync(rotate=false){
 function startFamily(){
  if(!family)return
  $('.fixedTop').insertAdjacentHTML('beforeend','<div class="familyBar"><small id="syncStatus"></small><button id="shareMenu"></button></div>')
- $('#shareMenu').textContent=ru('Общий список','Shared list')
+ $('#shareMenu').textContent=ru('Участники и доступ','Members & access')
  $('#shareMenu').onclick=familyMenu
  $('.familyBar').insertAdjacentHTML('afterend','<div class="visibility" hidden><button id="mine">'+ru('Мне','Mine')+'</button><button id="everyone">'+ru('Все','All')+'</button></div>')
  $('.visibility').prepend($('#everyone'))
  $('.visibility').insertAdjacentHTML('beforeend','<button id="onlyLocal">'+ru('Моё','Private')+'</button>')
  $('#everyone').textContent=ru('Общее','Shared')
- $('#mine').textContent=ru('Мне поручено','Assigned')
- $('#onlyLocal').onclick=()=>{mine=false;for(const key of kinds)localMode.add(key);render()}
+ $('.visibility').insertAdjacentHTML('beforeend','<button id="resetScope" aria-label="'+ru('Сбросить фильтры','Reset filters')+'">'+glyph('<path d="M4 11a8 8 0 1 1 2 7M4 4v7h7"/>')+'</button>')
+ $('#resetScope').onclick=()=>{filterMode(false);location.hash='';window.scrollTo(0,0)}
+ $('#onlyLocal').onclick=()=>{for(const key of kinds)setSection(key,2);render()}
  $('#mine').onclick=()=>filterMode(true)
  $('#everyone').onclick=()=>filterMode(false)
  $('.columns').inert=true;$('.intro').inert=true
@@ -242,12 +243,12 @@ const scopeName=k=>({both:ru('Все разделы','Both lists'),tasks:ru('Н�
 const actionButton=(id,title,cls='')=>'<button class="wide '+cls+'" id="'+id+'">'+title+'</button>'
 function sharedShortcut(){
  if(family||!localStorage.getItem('remiby.shared')||$('#sharedShortcut'))return
- $('.fixedTop').insertAdjacentHTML('beforeend','<button id="sharedShortcut">'+familyIcon+ru('Общий список','Shared list')+' ›</button>')
+ $('.fixedTop').insertAdjacentHTML('beforeend','<button id="sharedShortcut">'+familyIcon+ru('Участники и доступ','Members & access')+' ›</button>')
  $('#sharedShortcut').onclick=()=>location.href=familyOrigin+'/family#own'
 }
 function personalFamily(){
  const known=localStorage.getItem('remiby.shared')==='yes'
- modal(ru('Общий список','Shared list'),'<div class="setup"><div class="groupIcon">'+familyIcon+'</div><h3>'+ru('Один список для всех','One list for everyone')+'</h3><p>'+ru('Участники увидят ваши покупки, задачи и напоминания, включая выполненные. Новые записи добавляйте в общий список. Личный список останется отдельным.','Everyone will see your reminders and shopping, including completed items. Continue in the shared list. Your personal list stays separate.')+'</p></div>'+
+ modal(ru('Участники и доступ','Members & access'),'<div class="setup"><div class="groupIcon">'+familyIcon+'</div><h3>'+ru('Один список для всех','One list for everyone')+'</h3><p>'+ru('Участники увидят ваши покупки, задачи и напоминания, включая выполненные. Новые записи добавляйте в общий список. Личный список останется отдельным.','Everyone will see your reminders and shopping, including completed items. Continue in the shared list. Your personal list stays separate.')+'</p></div>'+
  (known?actionButton('manage',ru('Участники и ссылка','Members and link'),'primary'):'')+
  actionButton('createFamily',known?ru('Добавить новые личные записи','Import new personal items'):ru('Создать общий список','Create shared list'),known?'':'primary')+
  (!known?actionButton('manage',ru('Открыть существующий список','Open existing list')):'')+'<small id="creationStatus"></small>')
@@ -269,8 +270,8 @@ async function updateGroup(op,details){
  content.inert=true
  try{
  const out=await request(op,details)
- members=out.members;code=out.code;roster=out.roster;$('.visibility').hidden=!roster.length;render()
- $('#shareMenu').textContent=ru('Общий список','Shared list')+(members.length?' · '+members.length:'')
+ members=out.members;code=out.code;roster=out.roster;$('.visibility').hidden=false;render()
+ $('#shareMenu').textContent=ru('Участники и доступ','Members & access')+(members.length?' · '+members.length:'')
  familyMenu()
  }catch{alert(ru('Изменения не сохранились. Попробуйте ещё раз.','Could not save changes. Try again.'))}finally{content.inert=false}
 }
@@ -294,17 +295,17 @@ function memberCard(m){
 }
 function familyMenu(fresh=false){
  const host=connected&&!invite&&code
- const title=ru('Общий список','Shared list')
+ const title=ru('Участники и доступ','Members & access')
  let body=''
  if(host){
- body='<div class="inviteCard"><h3>'+ru('Ссылка для приглашения','Invite link')+'</h3><input readonly id="url" aria-label="'+ru('Ссылка','Link')+'">'+actionButton('share',ru('Копировать ссылку','Copy link'),'primary')+'<small id="copied" role="status"></small></div><small>'+ru('Любой со ссылкой увидит все разделы и сможет добавлять записи.','Anyone with the link can see both lists and add items.')+'</small><h3>'+ru('Участники','Members')+' · '+members.length+'</h3>'+
+ body=sharePanel()+'<h3>'+ru('Участники','Members')+' · '+members.length+'</h3>'+
  (members.length?members.map((m,i)=>'<button class="person" data-member="'+i+'"><span>'+portrait(m.avatar)+'</span><span>'+escapeHTML(m.name)+'<small>'+scopeName(m.scope)+'</small></span><i>›</i></button>').join(''):'<p class="noPeople">'+ru('Здесь появятся те, кто откроет ссылку.','People appear here when they open the link.')+'</p>')+
  '<details><summary>'+ru('Управление списком','List settings')+'</summary>'+actionButton('rotate',ru('Заменить ссылку','Replace link'))+(registered?actionButton('logout',ru('Выйти','Sign out')):'<small>'+ru('Доступ владельца хранится в этом браузере.','Owner access is saved in this browser.')+'</small>'+actionButton('account',ru('Аккаунт по желанию','Optional account')))+'</details>'
  }else if(invite&&connected){
  body='<h3>'+escapeHTML(label||title)+'</h3><p>'+scopeName(access.scope)+'</p><small>'+[ru('Чтение и добавление','View and add'),access.complete&&ru('Выполнение','Complete'),access.edit&&ru('Правка','Edit'),access.remove&&ru('Удаление','Delete')].filter(Boolean).join(' · ')+'</small>'
  }else body='<p>'+ru('Проверьте подключение или запросите новую ссылку.','Check the connection or request a new link.')+'</p>'
  modal(title,body+actionButton('personal',ru('Личный список','Personal list')))
- $('#personal').onclick=()=>{for(const k of ['todo','good','reminder'])localMode.add(k);dialog.close();render()}
+ $('#personal').onclick=()=>{for(const k of kinds)setSection(k,2);dialog.close();render()}
  if(!invite){
  $('#personal').insertAdjacentHTML('afterend',actionButton('oldPersonal',ru('Личные записи GitHub Pages','GitHub Pages personal items')))
  $('#oldPersonal').onclick=()=>location.href='https://mr-coins.github.io/Remiby/?personal'
@@ -312,7 +313,8 @@ function familyMenu(fresh=false){
  if(!host)return
  if($('#logout'))$('#logout').onclick=async()=>{await request('logout');localStorage.removeItem('remiby.home');localStorage.removeItem('remiby.shared');location.replace('/?account')}
  if($('#account'))$('#account').onclick=()=>location.href='/?account'
- const url=location.origin+'/family#share='+code
+ const url=location.origin+'/family#share='+shortKey(code)
+ wireShare(url)
  $('#url').value=url
  $('#url').onclick=e=>e.target.select()
  async function copy(){
@@ -387,7 +389,21 @@ const extraFoods=[
  ['🪥','Зубная паста','Toothpaste','зубн|tooth'],['🧴','Гель для душа','Shower gel','гель для душа|shower gel'],['🧻','Туалетная бумага','Toilet paper','туалетн|toilet paper'],['🧻','Салфетки','Wipes','салфет|wipes'],['🗑️','Мусорные пакеты','Trash bags','мусор|trash bag'],['🫧','Стиральный порошок','Laundry detergent','стиральн|стирки|порошок|laundry'],['🧽','Средство для посуды','Dish soap','посуд|dish soap'],['🔋','Батарейки','Batteries','батарей|batteries'],['💡','Лампочки','Light bulbs','лампоч|light bulb'],['🐈','Корм для кошки','Cat food','кош[ке]|кота|cat food'],['🐕','Корм для собаки','Dog food','собак|dog food'],['🍼','Детская смесь','Baby formula','смесь|formula'],['👶','Подгузники','Diapers','подгуз|памперс|diaper']
 ]
 foods.push(...extraFoods)
-const food=s=>extraFoods.find(f=>new RegExp(f[3]).test(norm(s)))?.[0]||basicFood(s)
+const pantry=[
+ ['Молочное','Dairy','🥛 Ряженка/Ryazhenka|🧈 Сливочное масло/Butter|🧀 Моцарелла/Mozzarella|🧀 Фета/Feta|🧀 Пармезан/Parmesan|🥛 Сгущёнка/Condensed milk|🥛 Овсяное молоко/Oat milk|🧀 Сырки/Curd bars|🥚 Перепелиные яйца/Quail eggs'],
+ ['Овощи','Produce','🥬 Шпинат/Spinach|🌿 Укроп/Dill|🌿 Петрушка/Parsley|🥬 Пекинская капуста/Chinese cabbage|🥦 Цветная капуста/Cauliflower|🫚 Имбирь/Ginger|🍠 Батат/Sweet potato|🥝 Киви/Kiwi|🍑 Персики/Peaches|🍉 Арбуз/Watermelon|🫐 Ягоды/Berries|🍍 Ананас/Pineapple|🥭 Манго/Mango|🍒 Вишня/Cherries|🫒 Оливки/Olives|🌶️ Чили/Chili'],
+ ['Мясо и рыба','Meat & fish','🥩 Говядина/Beef|🍖 Рёбра/Ribs|🍗 Крылья/Wings|🥩 Стейки/Steaks|🥓 Ветчина/Ham|🌭 Колбаса/Sausage|🐟 Лосось/Salmon|🐟 Сельдь/Herring|🦑 Кальмары/Squid|🍣 Крабовые палочки/Crab sticks|🥟 Вареники/Dumplings|🥩 Котлеты/Patties'],
+ ['Бакалея','Pantry','🥣 Манка/Semolina|🥣 Булгур/Bulgur|🥣 Перловка/Barley|🥣 Кускус/Couscous|🫘 Чечевица/Lentils|🫘 Нут/Chickpeas|🍝 Спагетти/Spaghetti|🍜 Лапша/Noodles|🥫 Томатная паста/Tomato paste|🧂 Перец чёрный/Black pepper|🧂 Специи/Spices|🥫 Горчица/Mustard|🥫 Соевый соус/Soy sauce|🫙 Уксус/Vinegar|🥖 Дрожжи/Yeast|🫙 Варенье/Jam|🥜 Арахис/Peanuts|🥨 Сухарики/Croutons|🍟 Чипсы/Chips|🍫 Какао/Cocoa|🥤 Минералка/Sparkling water'],
+ ['Для дома','Home','🧻 Полотенца/Paper towels|🧽 Тряпки/Cloths|🧴 Кондиционер для белья/Fabric softener|🧼 Капсулы для стирки/Laundry pods|🧴 Чистящее средство/Cleaner|🧴 Жидкое мыло/Liquid soap|🪥 Зубная щётка/Toothbrush|🧴 Дезодорант/Deodorant|🪒 Бритва/Razor|🧻 Влажные салфетки/Wet wipes|🩹 Пластыри/Bandages|🧻 Прокладки/Pads|🧴 Крем/Cream lotion|🧻 Фольга/Foil|🧤 Перчатки/Gloves|🐈 Наполнитель для кота/Cat litter|🧼 Таблетки для посудомойки/Dishwasher tablets']
+]
+const groups=[/молоко|сыр|йогурт|сметан|творог|яйца|сливк|кефир|^масло$/, /картош|морков|помидор|огур|капуст|лук|банан|яблок|зелень|чеснок|апельс|лимон|мандари|груш|виноград|клубник|голубик|авокад|брокк|перец|гриб|баклаж|кукуруз|салат|свекл|кабач/, /кури|мясо|рыба|свин|бекон|сосиск|фарш|индей|кревет|пельмен|тунец/,null,/бумаг|мыл|шампун|губк|зубн|душ|салфет|пакет|стиральн|посуд|батарей|лампоч|корм|детск|подгуз/]
+for(const f of foods){const i=groups.findIndex(re=>re?.test(norm(f[1])));f[4]=i<0?3:i}
+pantry.forEach(([, ,list],i)=>list.split('|').forEach(line=>{
+ const [title,english]=line.split('/'),space=title.indexOf(' '),name=title.slice(space+1)
+ foods.push([title.slice(0,space),name,english,norm(name)+'|'+norm(english),i])
+}))
+
+const food=s=>foods.find(f=>norm(f[1])===norm(s)||norm(f[2])===norm(s))?.[0]||extraFoods.find(f=>new RegExp(f[3]).test(norm(s)))?.[0]||basicFood(s)
 const basicFood=s=>/ножк|окороч|голен|бедр|legs|drumstick|thigh/.test(norm(s))?'🍗':foods.find(f=>new RegExp(f[3]).test(norm(s)))?.[0]||'🛍️'
 const priorityName=n=>[ru('Без срочности','Normal'),ru('Срочно','Urgent'),ru('Очень срочно','Very urgent'),ru('В первую очередь','Top priority')][n]
 const flame=n=>'<svg viewBox="0 0 24 24" fill="'+(n?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 22C5 22 2 15 6 9c0 2 1 3 2 3C7 7 13 5 11 2c5 2 6 6 5 9 1-1 2-2 2-4 6 9 1 15-6 15Z"/>'+(n?'<path stroke="none" fill="white" d="M12 20q-4-1 0-7 5 6 0 7Z"/>':'')+'</svg>'+(n?'<sup>'+n+'</sup>':'')
@@ -406,7 +422,7 @@ function setLevel(b,n){
  if(key==='task')taskLevel=n;else goodLevel=n
  b.outerHTML=fire(n,key,ru('Срочность','Priority'));return
  }
- const row=(b.closest('section')?.querySelector('.scopePick')?.ariaLabel.endsWith(ru('Моё','Mine'))?[...personal.tasks,...personal.goods]:[...db.tasks,...db.goods]).find(x=>x.id===key)
+ const row=(b.closest('section')?.querySelector('.scopePick')?.dataset.private==='true'?[...personal.tasks,...personal.goods]:[...db.tasks,...db.goods]).find(x=>x.id===key)
  if(!row)return
  row.priority=n;commit()
  const moved=document.querySelector('.fire[data-key="'+key+'"]')
@@ -509,17 +525,54 @@ function assignmentMenu(r,shop){
  if($('#assignSave'))$('#assignSave').onclick=()=>{r.assignee=$('#toPerson').value;dialog.close();commit()}
  if($('#openPerson'))$('#openPerson').onclick=()=>memberCard(members.find(m=>m.id===r.author))
 }
+const assignedMode=new Set()
+const scopeGlyph=n=>glyph([
+ '<circle cx="9" cy="8" r="3.4"/><path d="M2 20v-1a6 5 0 0 1 6-5h2a6 5 0 0 1 6 5v1m0-15a3.4 3.4 0 0 1 0 6.5m2 3q4 1 4 5"/>',
+ '<circle cx="9" cy="8" r="3.4"/><path d="M2 20v-1a6 5 0 0 1 6-5h2q2 0 3 1m2-4 2 2 5-6"/>',
+ '<circle cx="12" cy="7" r="4"/><path d="M4 21v-1a8 6 0 0 1 16 0v1"/>'
+ ][n])
+const scopeLabel=n=>[ru('Общее','Shared'),ru('Мне','Assigned'),ru('Моё','Mine')][n]
+const modeOf=k=>localMode.has(k)?2:assignedMode.has(k)?1:0
+function setSection(k,n){
+ localMode.delete(k);assignedMode.delete(k)
+ if(n===1)assignedMode.add(k)
+ if(n===2)localMode.add(k)
+}
 function markFilter(){
- if(!family)return
- if(!$('#mine'))return
- $('#mine').setAttribute('aria-pressed',mine&&!localMode.size)
- $('#onlyLocal').setAttribute('aria-pressed',localMode.size===3)
- $('#everyone').setAttribute('aria-pressed',!mine&&!localMode.size)
+ if(!family||!$('#mine'))return
+ ;['everyone','mine','onlyLocal'].forEach((id,n)=>{
+ const b=$('#'+id);b.innerHTML=scopeGlyph(n)+scopeLabel(n)
+ b.setAttribute('aria-pressed',kinds.every(k=>modeOf(k)===n))
+ })
+ $('#resetScope').disabled=!localMode.size&&!assignedMode.size&&!location.hash
 }
 function filterMode(next){
- mine=next;localMode.clear()
- sessionStorage.setItem('remiby.filter.'+selfId,mine?'mine':'all')
- markFilter();render()
+ for(const k of kinds)setSection(k,next?1:0)
+ render()
+}
+function scopeMenu(kind){
+ modal(kindTitle(kind),[0,1,2].map(i=>'<button class="scopeChoice" aria-pressed="'+(modeOf(kind)===i)+'" data-scope-choice="'+i+'">'+scopeGlyph(i)+scopeLabel(i)+(modeOf(kind)===i?'<b>✓</b>':'')+'</button>').join(''))
+ for(const b of content.querySelectorAll('[data-scope-choice]'))b.onclick=()=>{setSection(kind,+b.dataset.scopeChoice);dialog.close();render()}
+}
+function shortKey(s){
+ if(!/^[0-9a-f-]{36}$/i.test(s))return s
+ return btoa(String.fromCharCode(...s.replaceAll('-','').match(/../g).map(v=>parseInt(v,16)))).replaceAll('+','-').replaceAll('/','_').slice(0,22)
+}
+function longKey(s){
+ if(!/^[A-Za-z0-9_-]{22}$/.test(s))return s
+ const h=Array.from(atob(s.replaceAll('-','+').replaceAll('_','/')+'=='),c=>c.charCodeAt(0).toString(16).padStart(2,'0')).join('')
+ return [h.slice(0,8),h.slice(8,12),h.slice(12,16),h.slice(16,20),h.slice(20)].join('-')
+}
+function sharePanel(){
+ return '<div class="inviteCard"><div class="linkBar"><input readonly id="url" aria-label="'+ru('Приглашение','Invitation')+'"><button id="share" aria-label="'+ru('Копировать ссылку','Copy link')+'">'+glyph('<rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5V4a2 2 0 0 0-2-2H5a3 3 0 0 0-3 3v8a2 2 0 0 0 2 2h1"/>')+'</button></div><small id="copied" role="status"></small><div class="networks"><button id="telegram" aria-label="Telegram"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="#249fd8"/><path fill="white" d="M5 11.6 18.4 6q1-.3.7 1l-2 11q-.2 1-1.4.4l-5-3.7q-.5-.4.1-1l5-4.8q.4-.5-.2-.2l-6.7 4.5q-.6.4-1.3.2l-2.7-.9q-1-.4.1-.9"/></svg>Telegram</button><button id="whatsapp" aria-label="WhatsApp"><svg viewBox="0 0 24 24"><path fill="#21b967" d="M2 22l1.5-5A10.6 10.6 0 1 1 7 20.8Z"/><path fill="white" d="M7 6q1-.8 2 .2l1.4 3q.2.6-1.2 1.9 1.5 3 4.3 3.8l1.4-1.6q.3-.4 1-.1l2.6 1.4q.5 2.6-2.9 3.4Q8 16.7 5.9 9.8 5.4 7.5 7 6"/></svg>WhatsApp</button><button id="sendOther">'+glyph('<path d="M12 15V2m-5 5 5-5 5 5M5 10H3v11h18V10h-2"/>')+ru('Ещё','More')+'</button><button id="linkHelp" aria-label="'+ru('О доступе','About access')+'" aria-expanded="false">'+glyph('<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v.5"/>')+'</button></div><p id="linkPolicy" hidden>'+ru('По ссылке можно видеть общие записи и добавлять новые. Права меняются в карточке участника. Пересланная ссылка тоже работает.','Anyone with the link can view and add shared items. Manage permissions per member. Forwarded links also work.')+'</p></div>'
+}
+function wireShare(url){
+ const encoded=encodeURIComponent(url)
+ $('#telegram').onclick=()=>window.open('https://t.me/share/url?url='+encoded+'&text=Remiby','_blank','noopener,noreferrer')
+ $('#whatsapp').onclick=()=>window.open('https://wa.me/?text='+encoded,'_blank','noopener,noreferrer')
+ $('#sendOther').hidden=!navigator.share
+ $('#sendOther').onclick=async()=>{try{await navigator.share({title:'Remiby',url})}catch(e){if(e.name!=='AbortError')$('#copied').textContent=ru('Скопируйте ссылку вручную','Copy the link manually')}}
+ $('#linkHelp').onclick=e=>{const info=$('#linkPolicy');info.hidden=!info.hidden;e.currentTarget.setAttribute('aria-expanded',!info.hidden)}
 }
 function frequencies(){
  const map=new Map()
@@ -547,22 +600,23 @@ function render(){
  document.documentElement.lang=en?'en':'ru'
  $('#settings').innerHTML=icon('tune');$('#settings').ariaLabel=ru('Настройки','Settings')
  $('#today').textContent=fmt(Date.now(),{weekday:'long',day:'numeric',month:'long'})
- $('#create').innerHTML=icon('bell')+ru('Напомнить','Remind');$('#buyNow').innerHTML=icon('bag')+ru('Купить','Buy');$('#back').textContent=ru('‹  На главную','‹  Back')
+ $('#create').innerHTML=icon('bell')+ru('Напомнить','Remind');$('#buyNow').innerHTML=icon('bag')+ru('Покупки','Shopping');$('#back').textContent=ru('‹  На главную','‹  Back')
  product.placeholder=ru('Добавить покупку','Add an item');product.ariaLabel=product.placeholder
  $('.plus').innerHTML=icon('plus');$('.plus').ariaLabel=ru('Добавить','Add')
- $('#plan').innerHTML=planGlyph+ru('Помощник','Assistant')
+ $('#plan').innerHTML=planGlyph+ru('IE Спланировать','IE Plan')
  $('#plan').onclick=()=>openPlan()
  for(const kind of ['reminder','todo','good']){
  const shop=kind==='good',todo=kind==='todo',priv=family&&localMode.has(kind)
  const source=priv?personal:db,guest=invite&&!priv
  const list=shop?'goods':todo?'todos':'tasks'
  const title=$(shop?'#st':todo?'#tt':'#rt')
- const data=shop?source.goods:source.tasks.filter(r=>!!r.todo===todo),visible=family&&!priv&&mine?data.filter(r=>r.assignee===selfId):data,active=visible.filter(r=>!r.done).sort((a,b)=>(b.priority||0)-(a.priority||0)||(shop?b.added-a.added:todo?0:a.at-b.at)),done=visible.filter(r=>r.done).sort((a,b)=>b.done-a.done)
+ const data=shop?source.goods:source.tasks.filter(r=>!!r.todo===todo),visible=family&&!priv&&assignedMode.has(kind)?data.filter(r=>r.assignee===selfId):data,active=visible.filter(r=>!r.done).sort((a,b)=>(b.priority||0)-(a.priority||0)||(shop?b.added-a.added:todo?0:a.at-b.at)),done=visible.filter(r=>r.done).sort((a,b)=>b.done-a.done)
  const holder=$(shop?'#shopping':todo?'#todos':'#reminders'),opened=holder.querySelector('details')?.open
  title.innerHTML='<button data-list="'+list+'">'+(todo?todoGlyph:icon(shop?'bag':'bell'))+kindTitle(kind)+'<span>'+active.length+'</span><i>›</i></button>'
  if(family){
- title.insertAdjacentHTML('beforeend','<button class="scopePick" aria-label="'+kindTitle(kind)+' · '+(priv?ru('Моё','Mine'):ru('Общее','Shared'))+'">'+(priv?ru('Моё','Mine'):ru('Общее','Shared'))+' ⌄</button>')
- title.lastChild.onclick=()=>{mine=false;if(priv)localMode.delete(kind);else localMode.add(kind);render()}
+ const filter=modeOf(kind)
+ title.insertAdjacentHTML('beforeend','<button class="scopePick" data-private="'+priv+'" aria-label="'+kindTitle(kind)+' · '+scopeLabel(filter)+'">'+scopeGlyph(filter)+'</button>')
+ title.lastChild.onclick=()=>scopeMenu(kind)
  }
  const row=r=>`<div class="row" data-id="${r.id}"><button data-check ${guest&&(!canFinish||r.done&&!access.edit)?'disabled':''} aria-label="${r.done?ru('Вернуть','Restore'):ru('Отметить','Complete')} ${escapeHTML(r.name)}">${r.done?'✓':'<i class="circle"></i>'}</button>${shop?'<span class="food">'+food(r.name)+'</span>':''}<button class="item" ${guest&&(!access.edit&&!access.remove||r.done)?'disabled':''}>${escapeHTML(r.name)}${shop||todo?(shop&&r.qty?'<small>'+escapeHTML(r.qty)+'</small>':''):'<small class="'+(!r.done&&r.at<Date.now()?'late':'')+'">'+timeIcon(r.at)+when(r)+'</small>'}${r.repeat?'<small>↻ '+repeatText(r.repeat)+'</small>':''}</button>${priv?'':peopleButtons(r,shop)}${guest&&!access.edit?'':r.done&&guest&&!canFinish?'':r.done?'<button class="again" aria-label="'+ru('Повторить','Repeat')+'"><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 4 9l5 5M4 9h10a5 5 0 0 1 0 10h-3"/></svg></button>':fire(r.priority,r.id,r.name)}</div>`
  const empty=todo?ru('Пока нет задач','No tasks yet'):shop?ru('Список пуст','Your list is empty'):ru('Всё спокойно','All clear')
@@ -581,9 +635,7 @@ function render(){
  button.innerHTML=icon('frequent')+ru('Мои частые покупки','My staples')+'<i>›</i>'
  button.onclick=()=>location.hash='frequent'
  holder.querySelector('details')?holder.querySelector('details').before(button):holder.append(button)
- if(family&&access.scope==='both'){
- const remind=document.createElement('button');remind.className='favoritesLink';remind.innerHTML=icon('bell')+ru('Напомнить о покупках','Remind about shopping');remind.onclick=()=>edit({name:ru('Проверить список покупок','Check shopping list')});button.after(remind)
- }
+
  }
  holder.onclick=e=>{
  const r=data.find(x=>x.id===e.target.closest('.row')?.dataset.id);if(!r)return
@@ -735,21 +787,26 @@ function sky(n){
 }
 function buyModal(r){
  goodLevel=r?.priority||0
- modal(ru('Купить','Buy'),'<textarea id="rename" rows="2" placeholder="'+ru('Что купить?','What to buy?')+'"></textarea><div class="bar orderHead"><b id="popular"></b>' + '</div><div class="grid grocery"></div><small id="warning"></small><button id="save" class="primary wide">'+ru(r?'Сохранить':'Добавить',r?'Save':'Add')+'</button>'+(r?'<button class="wide danger" id="remove">'+ru('Удалить','Delete')+'</button>':''))
+ modal(ru('Купить','Buy'),'<textarea id="rename" rows="1" placeholder="'+ru('Что купить?','What to buy?')+'"></textarea><div class="bar orderHead"><b id="popular"></b>' + '</div><div class="grid grocery"></div><small id="warning"></small><button id="save" class="primary wide">'+ru(r?'Сохранить':'Добавить',r?'Save':'Add')+'</button>'+(r?'<button class="wide danger" id="remove">'+ru('Удалить','Delete')+'</button>':''))
  const field=$('#rename')
  field.value=r?.name||''
- field.insertAdjacentHTML('afterend','<input id="quantity" maxlength="60" placeholder="'+ru('Количество · например, 2 кг','Quantity · e.g. 2 kg')+'" aria-label="'+ru('Количество','Quantity')+'">')
+ field.insertAdjacentHTML('afterend','<input id="quantity" maxlength="60" placeholder="'+ru('Кол-во','Qty')+'" aria-label="'+ru('Количество','Quantity')+'">')
  $('#quantity').value=r?.qty||''
+ let group=-1
+ $('.orderHead').insertAdjacentHTML('beforebegin','<div class="foodTabs">'+[ru('Частые','Frequent'),...pantry.map(f=>f[en?1:0])].map((v,i)=>'<button data-cat="'+(i-1)+'">'+v+'</button>').join('')+'</div>')
+ $('.foodTabs').onclick=e=>{const b=e.target.closest('[data-cat]');if(b){group=Number(b.dataset.cat);field.value='';fill()}}
  const picks=[2,1,3,0,25,5,7,11,6,24,4,23,8,12,10,13,15,16,18,19,22]
  const old=frequencies().filter(g=>!g.active)
  const options=[...old.slice(0,4),...picks.map(i=>({name:foods[i][en?2:1]})),...old,...foods.map(f=>({name:f[en?2:1]}))]
  function fill(){
  const q=norm(productName(field.value)),seen=new Set(db.goods.filter(g=>!g.done&&g!==r).map(g=>norm(g.name)))
  $('#popular').textContent=q?ru('Подсказки','Suggestions'):ru('Частые покупки','Popular items')
- const shown=options.filter(g=>{let k=norm(g.name);if(seen.has(k)||!k.split(' ').some(w=>w.startsWith(q)))return false;seen.add(k);return true}).slice(0,16)
+ for(const b of content.querySelectorAll('[data-cat]'))b.setAttribute('aria-pressed',!q&&+b.dataset.cat===group)
+ const list=group<0||q?options:foods.filter(f=>f[4]===group).map(f=>({name:f[en?2:1]}))
+ const shown=list.filter(g=>{let k=norm(g.name);if(seen.has(k)||!k.split(' ').some(w=>w.startsWith(q)))return false;seen.add(k);return true}).slice(0,54)
  $('.grocery').scrollLeft=0;$('.grocery').innerHTML=shown.map(g=>'<button data-name="'+escapeHTML(g.name)+'"><span>'+food(g.name)+'</span>'+escapeHTML(g.name)+'</button>').join('')
- pages($('.grocery'),$('.orderHead'),4)
- $('#popular').textContent=shown.length?$('#popular').textContent:''
+ pages($('.grocery'),$('.orderHead'),6)
+ $('#popular').textContent=shown.length?(group>=0&&!q?pantry[group][en?1:0]:$('#popular').textContent):''
  $('#warning').textContent=''
  $('#save').disabled=!q
  }
@@ -953,23 +1010,49 @@ function stopAlarm(){
 }
 alarm.oncancel=stopAlarm
 function pulse(ctx){
- const rate=ctx.sampleRate,b=ctx.createBuffer(1,3*rate,rate),x=b.getChannelData(0)
+ const rate=ctx.sampleRate,b=ctx.createBuffer(1,Math.round(3.6*rate),rate),x=b.getChannelData(0)
  const soft=db.sound==='soft'
- // Two distinct calls, with a longer final pulse and a short quiet gap.
- for(const [start,duration,gain] of [[0,.39,.77],[.44,.39,.91],[1.12,.32,.88],[1.49,.32,.94],[1.87,.76,1]]){
-  const startSample=Math.round(rate*start)
-  for(let i=0;i<duration*rate;i++){
-   const t=i/rate,u=t/duration
-   const f=soft?487:830
-   const p=2*Math.PI*(f*t+(soft?1.1:3.5)*(1-Math.exp(-24*t))+.045*Math.sin(2*Math.PI*5*t))
-   const env=Math.sin(Math.PI/2*Math.min(1,t/.022,(duration-t)/.09))**2
-   const wave=.6*Math.sin(p)+.26*Math.sin(p*1.503)+.14*Math.sin(p*2.01)
-   x[startSample+i]=(soft?.76*gain*(1-.20*u)*wave:.92*Math.tanh(2.45*gain*wave))*env
-  }
+ for(const [start,len,hz] of [[0,.46,625],[.51,.46,820],[1.08,.7,700],[2,.38,820],[2.45,.78,740]]){
+ for(let i=0;i<len*rate;i++){
+ const t=i/rate,f=soft?490:hz
+ const phase=2*Math.PI*(f*t+1.8*(1-Math.exp(-32*t))+.22*Math.sin(30*t))
+ const shape=Math.sin(Math.PI/2*Math.min(1,t/.013,(len-t)/.085))**2
+ const wave=Math.sin(phase)+.36*Math.sin(2.012*phase)+.18*Math.sin(1.5*phase)
+ x[Math.round(start*rate)+i]=shape*(soft?.55*Math.tanh(1.2*wave):.96*Math.tanh(2.2*wave))
+ }
  }
  return b
 }
-async function ring(r){
+function alarmDetails(r){
+ return [clock(r.occurrence?r.last:r.at||Date.now()),r.priority?priorityName(r.priority):'',r.repeat?repeatText(r.repeat):'',family&&r.author?person(r.author).name:''].filter(Boolean).join(' · ')
+}
+function alarmActions(){
+ const r=queue[0],test=r.id==='test',privateItem=r.isPrivate||personal.tasks.includes(r)
+ const current=()=>((privateItem?personal:db).tasks.find(x=>x.id===r.id))
+ const done=!test&&!r.occurrence&&(!invite||privateItem||canFinish)
+ const shopping=!test&&access.scope!=='tasks'&&/покуп|купи|магазин|shopping|buy|grocery/i.test(r.name)
+ const canAssign=!test&&family&&!privateItem&&!invite&&eligible(false).length
+ const next=()=>{const rest=queue.slice(1);stopAlarm();for(const item of rest)ring(item,true)}
+ alarm.innerHTML='<div class="alertSymbol">'+icon(shopping?'bag':'bell')+'</div><small>'+escapeHTML(alarmDetails(r))+'</small><h2>'+escapeHTML(r.name)+'</h2><p>'+escapeHTML(queue.length>1?ru('Ещё · ','More · ')+(queue.length-1):test?ru('Проверка сигнала','Test alert'):r.occurrence?ru('Следующий повтор · ','Next · ')+when(r):'')+'</p>'+
+ (shopping?actionButton('goShopping',ru('Открыть покупки','Open shopping'),'primary'):'')+
+ (done?actionButton('finishAlert',ru('Выполнено','Done'),shopping?'':'primary'):'')+
+ (!test?actionButton('snooze',ru('Через 10 минут','In 10 minutes')):'')+
+ (canAssign?actionButton('passAlert',ru('Передать','Assign')):'')+
+ actionButton('silence',ru('Остановить','Stop'),test||!shopping&&!done?'primary':'plain')
+ $('#silence').onclick=next
+ if(done)$('#finishAlert').onclick=()=>{const x=current();if(x&&!x.done){x.done=Date.now();commit()}next()}
+ if(shopping)$('#goShopping').onclick=()=>{next();if(dialog.open)dialog.close();if(family)setSection('good',privateItem?2:0);location.hash='goods';render()}
+ if(canAssign)$('#passAlert').onclick=()=>{const x=current();next();if(x)assignmentMenu(x,false)}
+ if(!test)$('#snooze').onclick=()=>{
+ const x=current()
+ if(r.occurrence||family&&!privateItem){
+ const dest=family?personal:db
+ dest.tasks.push({name:r.name,id:crypto.randomUUID(),at:later(10),priority:r.priority||0,done:0})
+ }else if(x){x.at=later(10);x.fired=false;x.range=false}
+ commit();next()
+ }
+}
+async function ring(r,resuming=false){
  if(queue[0]?.id==='test')stopAlarm()
  queue.push(r)
  if(audio?.state==='suspended')audio.resume().catch(()=>{})
@@ -977,22 +1060,13 @@ async function ring(r){
  if(audio&&db.sound!=='silent'&&!source){
  source=audio.createBufferSource();source.buffer=pulse(audio);source.loop=true;source.connect(audio.destination);source.start()
  }
- alarm.innerHTML='<div class="alertSymbol">'+icon('bell')+'</div><small>'+clock(Date.now())+'</small><h2></h2><p></p><button class="primary wide" id="silence">'+ru('Остановить','Stop')+'</button>'+(r.id==='test'?'':'<button class="wide" id="snooze">'+ru('Отложить на 10 минут','Snooze 10 min')+'</button>')
- alarm.querySelector('h2').textContent=queue.map(x=>x.name).join(' · ')
- alarm.querySelector('p').textContent=!source?ru('Без звука','Silent'):seconds?seconds+ru(seconds===3?' секунды':' секунд',' seconds'):ru('Пока не выключите','Until stopped')
- $('#silence').onclick=stopAlarm
- if(access.scope!=='tasks'&&queue.some(x=>/спис(?:ок|ка|ке|ку) покупок|провер\S* покупк|shopping list|grocery list/i.test(x.name))){
- $('#silence').insertAdjacentHTML('beforebegin',actionButton('goShopping',ru('Открыть покупки','Open shopping list'),'primary'))
- $('#goShopping').onclick=()=>{stopAlarm();if(dialog.open)dialog.close();if(family)filterMode(false);location.hash='goods';window.scrollTo(0,0)}
- }
- if(invite&&$('#snooze'))$('#snooze').remove()
- if($('#snooze'))$('#snooze').onclick=()=>{for(const x of queue){if(x.occurrence){(x.isPrivate?personal:db).tasks.push({name:x.name,id:crypto.randomUUID(),at:later(10),priority:x.priority});continue}x.at=later(10);x.fired=false;x.range=false}stopAlarm();commit()}
+ alarmActions()
  if(!alarm.open)alarm.showModal()
  clearTimeout(timer)
  if(seconds||!source)timer=setTimeout(stopAlarm,source?seconds*1000:6000)
- if(permitted()&&navigator.serviceWorker)try{
+ if(!resuming&&r.id!=='test'&&permitted()&&navigator.serviceWorker)try{
  const sw=await navigator.serviceWorker.getRegistration('./')
- if(sw?.active)await sw.showNotification('Remiby',{body:r.name,tag:r.id,icon:'192.png',silent:db.sound==='silent'||audio?.state==='running'})
+ if(sw?.active)await sw.showNotification(r.name,{body:'Remiby · '+alarmDetails(r),tag:r.id,icon:'192.png',silent:db.sound==='silent'||audio?.state==='running'})
  }catch{}
 }
 function alertForMe(r){
@@ -1028,21 +1102,22 @@ function tick(){
  commit();for(const r of due)ring(r)
 }
 function settings(){
- modal(ru('Настройки','Settings'),`<div class="preferences">
- <button class="familyOption" id="familyOption">${familyIcon}<span>${ru('Общий список','Shared list')}</span><i>›</i></button>
- <div class="prefGroup"><h3>${ru('Уведомления','Notifications')}</h3>
-  <label><input type="checkbox" id="alerts"> ${ru('Напоминать на этом устройстве','Remind on this device')}</label>
- <button class="wide" id="permission">${permitted()?ru('Уведомления включены','Notifications enabled'):ru('Включить уведомления','Enable notifications')}</button>
- <small id="status"></small><small>${ru('Сигнал работает, пока приложение активно.','Alerts run while the app is active.')}</small></div>
- <div class="prefGroup"><h3>${ru('Звуковой сигнал','Alarm')}</h3><label>${ru('Звук','Sound')}<select id="sound"><option value="system">${'Remiby'}</option><option value="soft">${ru('Мягкий звон','Soft chime')}</option><option value="silent">${ru('Без звука','Silent')}</option></select></label>
- <label>${ru('Длительность','Duration')}<select id="duration"><option value="short">${ru('Короткий · 3 секунды','Short · 3 seconds')}</option><option value="long">${ru('Длинный · 30 секунд','Long · 30 seconds')}</option><option value="loop">${ru('Пока не выключу','Until stopped')}</option></select></label><button id="test" class="wide">${ru('Проверить сигнал','Test alert')}</button>
- </div><div class="prefGroup"><h3>${ru('Приложение','App')}</h3><label>${ru('Язык','Language')}<select id="lang"><option value="ru">Русский</option><option value="en">English</option></select></label>
-  <button class="wide" id="install">${ru('Установить Remiby','Install Remiby')}</button><small id="help"></small></div></div>`)
+ modal(ru('Настройки','Settings'),'<div class="preferences">'+
+ '<button class="familyOption" id="familyOption">'+scopeGlyph(0)+'<span>'+ru('Участники и доступ','Members & access')+'</span><i>›</i></button>'+
+ '<div class="prefGroup"><label><input type="checkbox" role="switch" id="alerts">'+ru('Напоминания','Reminders')+'</label>'+
+ '<button class="wide" id="permission">'+ru('Разрешить уведомления','Enable notifications')+'</button><small id="status"></small>'+
+ '<details><summary>'+ru('Сигнал','Alarm')+'<span id="soundName"></span></summary>'+
+ '<label>'+ru('Звук','Sound')+'<select id="sound"><option value="system">Remiby</option><option value="soft">'+ru('Мягкий','Soft')+'</option><option value="silent">'+ru('Без звука','Silent')+'</option></select></label>'+
+ '<label>'+ru('Длительность','Duration')+'<select id="duration"><option value="short">'+ru('3 секунды','3 seconds')+'</option><option value="long">'+ru('30 секунд','30 seconds')+'</option><option value="loop">'+ru('Пока не выключу','Until stopped')+'</option></select></label>'+
+ '<button id="test" class="wide">'+ru('Проверить сигнал','Test sound')+'</button></details></div>'+
+ '<div class="prefGroup"><label>'+ru('Язык','Language')+'<select id="lang"><option value="ru">Русский</option><option value="en">English</option></select></label>'+
+ '<details><summary>'+ru('Приложение','App')+'</summary><button class="wide" id="install">'+ru('Установить Remiby','Install Remiby')+'</button><small id="help"></small><small>'+ru('Звук Remiby работает в открытом приложении.','Remiby sound plays while the app is open.')+'</small></details></div></div>')
+ const soundName=()=>$('#soundName').textContent=$('#sound').selectedOptions[0]?.textContent||'Remiby'
  $('#lang').value=en?'en':'ru';$('#lang').onchange=e=>{db.lang=e.target.value;en=db.lang==='en';commit();settings()}
- $('#duration').value=db.duration||'loop';$('#duration').onchange=e=>{db.duration=e.target.value;commit()};$('#sound').value=db.sound;$('#sound').onchange=e=>{db.sound=e.target.value;commit()}
+ $('#duration').value=db.duration||'loop';$('#duration').onchange=e=>{db.duration=e.target.value;commit()};$('#sound').value=db.sound||'system';soundName();$('#sound').onchange=e=>{db.sound=e.target.value;soundName();commit()}
  $('#familyOption').onclick=()=>family?familyMenu():personalFamily()
  $('#alerts').checked=!db.muted;$('#alerts').onchange=e=>{db.muted=!e.target.checked;commit()}
- $('#permission').hidden=permitted()
+ $('#permission').hidden=permitted()||!window.Notification
  $('#permission').onclick=async()=>{
  try{if(window.Notification&&await Notification.requestPermission()==='granted')return settings()}catch{}
  $('#status').textContent=ru('Проверьте разрешения сайта в браузере или установите приложение.','Check site permissions or install the app.')

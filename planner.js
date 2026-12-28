@@ -1,5 +1,5 @@
 const glyph=path=>'<svg width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" fill="none" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>'
-const planGlyph=glyph('<path d="M10 3Q10 11 2 12Q10 13 10 21Q11 13 19 12Q11 11 10 3ZM19 2v6m-3-3h6"/>')
+const planGlyph=glyph('<path d="m3 18 12-12 3 3L6 21zM12 9l3 3M6 2v6M3 5h6M19 14v6m-3-3h6M20 2v3m-1.5-1.5h3"/>')
 const todoGlyph=glyph('<rect x="3" y="3" width="18" height="18" rx="5"/><path d="m7.5 12 3 3 6-6"/>')
 const voiceGlyph=glyph('<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/>')
 const kinds=['reminder','good','todo']
@@ -77,7 +77,7 @@ function modelPlan(items){
  })
 }
 function openPlan(value=''){
- modal(ru('Помощник','Assistant'),'<div class="composer"><textarea maxlength="5000" rows="6" id="thought" aria-label="'+ru('Ваши планы','Your plans')+'" placeholder="'+ru('Перенеси врача на пятницу, хлеб уже купил. Завтра в 10 позвонить Саше и купить два литра молока…','Call the doctor tomorrow morning, buy two litres of milk and bread, sort the wardrobe…')+'"></textarea><button id="dictate">'+voiceGlyph+ru('Надиктовать','Dictate')+'</button></div><p id="planStatus" role="status"></p><button id="analyze" class="wide primary">'+planGlyph+ru('Разобрать план','Organize plan')+'</button><small class="privacy">'+ru('Текст обработает Cloudflare AI. Сначала вы увидите черновик.','Cloudflare AI processes the text. Review before saving.')+'</small><button class="wide plain" id="offlinePlan">'+ru('Разобрать на устройстве','Process on device')+'</button>')
+ modal(ru('AI-планировка','AI planning'),'<div class="composer"><textarea maxlength="5000" rows="6" id="thought" aria-label="'+ru('Ваши планы','Your plans')+'" placeholder="'+ru('Говори, что задумал. Я разложу всё по спискам.','Tell me your plans. I’ll sort them into lists.')+'"></textarea><button id="dictate">'+voiceGlyph+ru('Надиктовать','Dictate')+'</button></div><p id="planStatus" role="status"></p><button id="analyze" class="wide primary">'+planGlyph+ru('Разобрать план','Organize plan')+'</button><small class="privacy">'+ru('Текст обработает Cloudflare AI. Сначала вы увидите черновик.','Cloudflare AI processes the text. Review before saving.')+'</small><button class="wide plain" id="offlinePlan">'+ru('Разобрать на устройстве','Process on device')+'</button>')
  const field=$('#thought'),mic=$('#dictate'),go=$('#analyze'),info=$('#planStatus'),offline=$('#offlinePlan')
  field.value=value
  let rec,active=false
@@ -110,6 +110,7 @@ function openPlan(value=''){
  if(!field.isConnected||!dialog.open||abort.signal.aborted)return
  if(local)items=localPlan(text)
  if(!items.length)items=[{...seed('todo'),name:text}]
+ items=prepareDraft(items,text)
  reviewPlan(items,null,text,ai&&local)
  }
  go.onclick=()=>process(true);offline.onclick=()=>process(false)
@@ -118,13 +119,34 @@ function reviewPlan(rows,existing=null,raw='',fallback=false){
  const editOnly=!!existing
  const esc=escapeHTML
  const choice=(value,label,selected)=>'<option value="'+esc(value)+'" '+(value===selected?'selected':'')+'>'+esc(label)+'</option>'
- modal(editOnly?ru('Изменить','Edit'):ru('Черновик','Draft'),'<div class="review">'+(fallback?'<p class="planHint">'+ru('ИИ недоступен. План разобран на устройстве, проверьте детали.','AI unavailable. Check the on-device draft.')+'</p>':'')+(raw?'<details><summary>'+ru('Исходный текст','Original text')+'</summary><p>'+esc(raw)+'</p><button id="rewrite">'+ru('Изменить текст','Edit text')+'</button></details>':'')+'<div id="drafts"></div>'+(!editOnly?'<button id="oneMore" class="plain">＋ '+ru('Ещё запись','Add item')+'</button>':'')+'</div><div class="planFoot"><small role="alert" id="issue"></small><button class="primary wide" id="keep"></button></div>')
+ modal(editOnly?ru('Изменить','Edit'):ru('Ваш план','Your plan'),'<div class="review">'+(fallback?'<p class="planHint">'+ru('ИИ недоступен. План разобран на устройстве, проверьте детали.','AI unavailable. Check the on-device draft.')+'</p>':'')+(raw?'<details><summary>'+ru('Исходный текст','Original text')+'</summary><p>'+esc(raw)+'</p><button id="rewrite">'+ru('Изменить текст','Edit text')+'</button></details>':'')+'<div id="drafts"></div>'+(!editOnly?'<button id="oneMore" class="plain">＋ '+ru('Ещё запись','Add item')+'</button>':'')+'</div><div class="planFoot"><small role="alert" id="issue"></small><button class="primary wide" id="keep"></button></div>')
+ let expanded=raw?null:rows[0]
  const host=$('#drafts'),save=$('#keep'),warn=$('#issue')
  if(raw)$('#rewrite').onclick=()=>openPlan(raw)
  function draw(){
  host.innerHTML=''
  rows.forEach((r,i)=>{
- if(r.op){const el=document.createElement('article');el.className='draft';opCard(r,el,()=>{rows.splice(i,1);draw()},draw);host.append(el);return}
+ const slot=document.createElement('div')
+ slot.className='reviewItem';host.append(slot)
+ if(raw){
+ const c=r.op?r.choices[r.selected]:null
+ const item=c?.item||r
+ const isNote=r.op&&(!c||!permittedChange(c,r.op))
+ const kind=isNote?'todo':c?.kind||r.kind
+ const title=isNote?r.q:r.change?.newName||item.name||r.q||ru('Запись','Item')
+ const at=r.change?.at||item.at
+ const info=[isNote?kindTitle('todo'):r.op?actionLabel(r.op):kindTitle(kind),kind==='reminder'&&at?when({at}):'',r.change?.qty||item.qty,item.repeat&&repeatText(item.repeat),family&&((c?c.private:r.private)?ru('Моё','Private'):ru('Общее','Shared')),item.assignee&&person(item.assignee).name].filter(Boolean).join(' · ')
+ slot.innerHTML='<div class="brief"><button class="pick" aria-label="'+esc(title)+'" aria-pressed="'+!r.skip+'">✓</button><button class="inspect" aria-expanded="'+(expanded===r)+'">'+(kind==='good'?icon('bag'):kind==='reminder'?icon('bell'):todoGlyph)+'<span>'+esc(title)+'<small>'+esc(info)+'</small></span><i>›</i></button></div>'
+ slot.querySelector('.pick').onclick=()=>{r.skip=!r.skip;draw()}
+ slot.querySelector('.inspect').onclick=()=>{expanded=expanded===r?null:r;draw()}
+ if(expanded!==r)return
+ }
+ if(r.unresolved){
+ const fix=document.createElement('button')
+ fix.className='plain';fix.textContent=ru('Связать с записью','Match existing item')
+ fix.onclick=()=>{rows[i]=expanded=r.unresolved;draw()};slot.append(fix)
+ }
+ if(r.op){const el=document.createElement('article');el.className='draft';opCard(r,el,()=>{rows.splice(i,1);draw()},draw);slot.append(el);return}
  const good=r.kind==='good',timed=r.kind==='reminder',canAssign=family&&!r.private&&!invite&&members.length
  const card=document.createElement('article')
  card.className='draft'
@@ -140,7 +162,7 @@ function reviewPlan(rows,existing=null,raw='',fallback=false){
  select('repeat',ru('Повтор','Repeat'),choice('',ru('Один раз','Once'),r.repeat?.unit||'')+units.map((u,n)=>choice(u,[ru('Дни','Days'),ru('Недели','Weeks'),ru('Месяцы','Months'),ru('Годы','Years')][n],r.repeat?.unit)).join(''))+
  (r.repeat?'<label>'+ru('Раз в ','Every ')+'<input type="number" data-p="n" min="1" max="999" value="'+r.repeat.n+'"> '+unitNames()[units.indexOf(r.repeat.unit)]+'</label>':'')+
  (canAssign?select('assignee',ru('Ответственный','Assignee'),choice('',ru('Без назначения','Unassigned'),r.assignee)+[{id:'owner'},...eligible(good)].map(m=>choice(m.id,person(m.id).name,r.assignee)).join('')):'')+'</div>'
- host.append(card)
+ slot.append(card)
  for(const el of card.querySelectorAll('[data-p]')){
  const key=el.dataset.p
  if(key==='at')el.value=r.at?stamp(r.at):''
@@ -162,39 +184,46 @@ function reviewPlan(rows,existing=null,raw='',fallback=false){
  rows.splice(i,1);draw()
  }
  })
- save.textContent=ru('Сохранить','Save')+(editOnly?'':' · '+rows.length)
- save.disabled=!rows.length
+ const count=rows.filter(r=>!r.skip).length
+ save.textContent=ru('Сохранить','Save')+(editOnly?'':' · '+count)
+ save.disabled=!count
  }
  function removeExisting(x){remove(x,db.goods.includes(x)?'goods':'tasks')}
- if(!editOnly)$('#oneMore').onclick=()=>{rows.push(seed('todo'));draw();host.lastChild.scrollIntoView({block:'nearest'})}
+ if(!editOnly)$('#oneMore').onclick=()=>{expanded=seed('todo');rows.push(expanded);draw();host.lastChild.scrollIntoView({block:'nearest'})}
  save.onclick=()=>{
  const pending=[],changes=[]
+ const note=(text,priv=true)=>{
+ const target=family&&priv?personal:db
+ const entry={id:crypto.randomUUID(),name:String(text||raw).trim().slice(0,12000),todo:true,at:0,priority:0,done:0}
+ if(entry.name)pending.push({target,key:'tasks',entry,kind:'todo'})
+ }
  for(const [i,r] of rows.entries()){
+ if(r.skip)continue
  const bad=message=>{warn.textContent=(i+1)+' · '+message;host.children[i].scrollIntoView({block:'nearest'})}
  if(r.op){
  const c=r.choices[r.selected]
- if(!c||!c.source[c.key].includes(c.item))return bad(ru('Выберите запись','Choose an item'))
- if(!permittedChange(c,r.op))return bad(ru('Недостаточно прав','Permission required'))
- if(changes.some(v=>v.c.item===c.item))return bad(ru('Два действия для одной записи. Оставьте одно.','Choose just one change per item.'))
+ if(!c||!c.source[c.key].includes(c.item)){if(!raw)return bad(ru('Выберите запись','Choose an item'));note(r.q||[(r.name||raw),r.qty].filter(Boolean).join(' '));continue}
+ if(!permittedChange(c,r.op)){if(!raw)return bad(ru('Недостаточно прав','Permission required'));note(r.q||[(r.name||raw),r.qty].filter(Boolean).join(' '));continue}
+ if(changes.some(v=>v.c.item===c.item)){if(!raw)return bad(ru('Два действия для одной записи. Оставьте одно.','Choose just one change per item.'));note(r.q||[(r.name||raw),r.qty].filter(Boolean).join(' '));continue}
  const entry=applyChange(r,c)
- if(entry&&(!entry.name||entry.name.length>12000))return bad(ru('Проверьте название','Check title'))
- if(entry&&c.key==='tasks'&&!entry.todo&&!entry.done&&!(entry.at>Date.now()))return bad(ru('Выберите будущее время','Choose a future time'))
- if(entry&&r.op==='edit'&&JSON.stringify(entry)===JSON.stringify(c.item))return bad(ru('Уточните изменение','Specify a change'))
- if(entry&&!entry.done&&c.source[c.key].some(v=>v!==c.item&&!v.done&&norm(v.name)===norm(entry.name)&&v.at===entry.at))return bad(ru('Уже есть','Already listed'))
+ if(entry&&(!entry.name||entry.name.length>12000)){if(!raw)return bad(ru('Проверьте название','Check title'));note(r.q||[(r.name||raw),r.qty].filter(Boolean).join(' '));continue}
+ if(entry&&c.key==='tasks'&&!entry.todo&&!entry.done&&!(entry.at>Date.now())){if(!raw)return bad(ru('Выберите будущее время','Choose a future time'));note(r.q||[(r.name||raw),r.qty].filter(Boolean).join(' '));continue}
+ if(entry&&r.op==='edit'&&JSON.stringify(entry)===JSON.stringify(c.item)){if(!raw)return bad(ru('Уточните изменение','Specify a change'));note(r.q||[(r.name||raw),r.qty].filter(Boolean).join(' '));continue}
+ if(entry&&!entry.done&&c.source[c.key].some(v=>v!==c.item&&!v.done&&norm(v.name)===norm(entry.name)&&v.at===entry.at)){if(!raw)return bad(ru('Уже есть','Already listed'));note(r.q||[(r.name||raw),r.qty].filter(Boolean).join(' '));continue}
  changes.push({c,entry})
  continue
  }
  const good=r.kind==='good',timed=r.kind==='reminder',key=good?'goods':'tasks',target=family&&r.private?personal:db
- if(!r.name.trim()||r.name.length>12000)return bad(ru('Проверьте название','Check title'))
- if(timed&&!(r.at>Date.now()))return bad(ru('Выберите будущее время','Choose a future time'))
- if(r.repeat&&(!Number.isInteger(r.repeat.n)||r.repeat.n<1||r.repeat.n>999))return bad(ru('Проверьте период','Check interval'))
- if(target===db&&!allowedKind(r.kind))return bad(ru('Нет доступа','No access'))
+ if(!r.name.trim()||r.name.length>12000){if(!raw)return bad(ru('Проверьте название','Check title'));note(r.q||[(r.name||raw),r.qty].filter(Boolean).join(' '));continue}
+ if(timed&&!(r.at>Date.now())){if(!raw)return bad(ru('Выберите будущее время','Choose a future time'));note(r.q||[(r.name||raw),r.qty].filter(Boolean).join(' '));continue}
+ if(r.repeat&&(!Number.isInteger(r.repeat.n)||r.repeat.n<1||r.repeat.n>999)){if(!raw)return bad(ru('Проверьте период','Check interval'));note(r.q||[(r.name||raw),r.qty].filter(Boolean).join(' '));continue}
+ if(target===db&&!allowedKind(r.kind)){if(!raw)return bad(ru('Нет доступа','No access'));note(r.q||[(r.name||raw),r.qty].filter(Boolean).join(' '));continue}
  const entry={id:existing?.id||crypto.randomUUID(),name:r.name.trim(),priority:r.priority,repeat:r.repeat,done:0,assignee:r.assignee||''}
  if(existing?.author)entry.author=existing.author
  if(good)Object.assign(entry,{qty:r.qty.trim(),added:existing?.added||Date.now()-i,used:existing?.used||1})
  else Object.assign(entry,{at:timed?r.at:0,...(!timed?{todo:true}:{}),fired:false})
  const same=x=>x!==existing&&!x.done&&norm(x.name)===norm(entry.name)&&x.at===entry.at
- if(target[key].some(same)||pending.some(p=>p.target===target&&p.key===key&&same(p.entry)))return bad(ru('Уже есть. Уточните название или удалите повтор.','Duplicate. Rename or remove it.'))
+ if(target[key].some(same)||pending.some(p=>p.target===target&&p.key===key&&same(p.entry))){if(raw)continue;if(!raw)return bad(ru('Уже есть. Уточните название или удалите повтор.','Duplicate. Rename or remove it.'));note(r.q||[(r.name||raw),r.qty].filter(Boolean).join(' '));continue}
  pending.push({target,key,entry,kind:r.kind})
  }
  const backups=[]
@@ -206,10 +235,10 @@ function reviewPlan(rows,existing=null,raw='',fallback=false){
  for(const {target,key,entry,kind} of pending){
  if(existing)for(const k of ['goods','tasks'])target[k]=target[k].filter(x=>x!==existing)
  target[key].push(entry)
- if(family){mine=false;if(target===personal)localMode.add(kind);else localMode.delete(kind)}
+ if(family){setSection(kind,target===personal?2:0)}
  }
  dialog.close();commit()
- toast(editOnly?ru('Сохранено','Saved'):ru('Готово · ','Saved · ')+rows.length,editOnly||invite?null:()=>{
+ toast(editOnly?ru('Сохранено','Saved'):ru('Готово · ','Saved · ')+(pending.length+changes.length),editOnly||invite?null:()=>{
  for(const {target,key,entry} of pending)target[key]=target[key].filter(v=>v.id!==entry.id)
  for(const {c,entry,idx} of backups.reverse()){
  const arr=c.source[c.key],index=arr.findIndex(v=>v.id===c.item.id)
@@ -251,7 +280,7 @@ function matchOperation(op,q,x={}){
 function detectOp(s){
  const name=s.trim()
  if(/(?:не (?:нужн[аоы]?|надо|покупай)|отмен[иа]|убер[иём]|удали|вычеркни|remove |cancel |delete )/i.test(name))return matchOperation('remove',name)
- if(/(?:верни |восстанови |снова добавь |restore |reopen )/i.test(name))return matchOperation('restore',name)
+ if(!/(?:деньги|грив|рубл|доллар|евро|долг|\d)/i.test(name)&&/(?:верни |восстанови |снова добавь |restore |reopen )/i.test(name))return matchOperation('restore',name)
  if(/(?:перенеси|переставь|сдвинь|отложи|измени|поменяй|вместо|reschedule|move |change )/i.test(name)){
  const t=parseTime(name.replace(/на (\d{1,2}[:.]\d\d)/,'в $1'))
  const qty=quantityOf(name.replace(/^.*\sна\s+/i,'')+' товар').qty
@@ -370,4 +399,30 @@ function reconcilePlan(items,text){
  }
  return result
 }
-
+function prepareDraft(items,text){
+ const out=[]
+ let day
+ const debt=/(?:вернуть|отдать|перевести|возвратить|должен|должна)\s+[^,;.!?\n]*?(?:\d[\d ]*|тысяч[ауи]?|пятьсот|сто)\s*(?:грив[а-я]*|грн|₴|руб[а-я]*|₽|евро|доллар[а-я]*)/i
+ const payment=text.match(debt)?.[0]
+ for(const r of items){
+ if(r.op){
+ const c=r.choices[r.selected]
+ if(payment&&(/деньги|грив|грн|рубл|долг/i.test(r.q)||r.op==='restore'&&terms(r.q).some(t=>norm(payment).includes(t))))continue
+ if(!c||!permittedChange(c,r.op)){
+ out.push({...seed('todo'),name:r.q,private:family,unresolved:r});continue
+ }
+ }else{
+ if(payment&&/верну|отда|перевес|деньги|долг/i.test(r.name)){r.name=payment;r.kind=r.kind==='reminder'?'reminder':'todo'}
+ if(r.kind==='reminder'&&!(r.at>Date.now())){r.kind='todo';r.at=0}
+ r.name=r.name.replace(/^(?:я хочу|хочу|мне нужно|мне надо)\s+/i,'')||r.name
+ if(r.kind==='reminder')day=r.at
+ if(day&&r.kind==='todo'&&/^заказать\s/i.test(r.name)&&/[,и]\s*заказать/i.test(text)){r.kind='reminder';r.at=day}
+ if(r.kind==='good'&&/заказать\s/i.test(text)&&terms(r.name).some(t=>norm(text.split(/заказать\s/i)[1].split(/[.,!]/)[0]).includes(t))){r.kind=day?'reminder':'todo';r.name='Заказать '+r.name;r.at=day||0}
+ if(!r.name.trim()||/^(хочу|мне нужно|я хочу|там|надо|и|я)$/i.test(r.name.trim()))continue
+ if(out.some(x=>!x.op&&x.kind===r.kind&&norm(x.name)===norm(r.name)&&x.qty===r.qty))continue
+ }
+ out.push(r)
+ }
+ if(payment&&!out.some(r=>r.name===payment))out.push({...seed('todo'),name:payment})
+ return out.length?out:[{...seed('todo'),name:text}]
+}

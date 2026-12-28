@@ -382,3 +382,76 @@ body:is([data-scope=tasks],[data-scope=goods]) main>.intro{grid-template-columns
 .draft small{overflow-wrap:anywhere;color:#656b79}
 .draft .draftHead b{font-size:16px}
 .draftHead .discard{flex:none}
+/* Mobile actions and compact lists */
+main>.intro{grid-template-columns:1fr .88fr 1.46fr}
+main>.intro:is(nav) button#plan{white-space:nowrap;font-size:clamp(11px,3.25vw,14px)}
+.visibility{grid-template-columns:1fr .89fr .9fr 44px;gap:2px;padding:3px}
+.visibility button,.scopeChoice,.columns h2 .scopePick{display:flex;align-items:center;justify-content:center;gap:5px;min-height:44px}
+.visibility svg,.scopePick svg,.scopeChoice svg{width:19px;height:19px;flex:none}
+.columns h2 .scopePick{width:44px;background:none;border-radius:13px;color:#687282}
+.columns h2 .scopePick[data-private=true]{background:#eef0f5;color:#242938}
+.scopeChoice{width:100%;justify-content:flex-start;padding:12px;background:none;gap:12px}
+.scopeChoice[aria-pressed=true]{background:#f2f3f6}
+.scopeChoice b{margin-left:auto}
+@media(max-width:355px){.visibility button:not(#resetScope) svg{display:none}.visibility button{font-size:12px}.visibility{grid-template-columns:1.1fr 1fr 1fr 44px}}
+.brief{display:flex;align-items:center;border-bottom:1px solid var(--line)}
+.brief button{background:transparent;padding:0;min-height:52px}
+.brief .pick{flex:0 0 42px;position:relative;isolation:isolate;color:white;font-size:14px}
+.pick:before{content:"";width:22px;height:22px;border-radius:50%;background:#29303c;position:absolute;inset:0;margin:auto;z-index:-1}
+.pick[aria-pressed=false]:before{background:white;border:1px solid #aeb3c0}
+.pick[aria-pressed=false]+button{opacity:.5}
+.brief .inspect{display:flex;align-items:center;gap:9px;text-align:left;flex:1;font-size:15px;font-weight:500;padding:11px 3px;overflow-wrap:anywhere}
+.inspect svg{width:18px;height:18px;color:#6e7785;flex:none}
+.inspect small{display:block;margin-top:2px;font-size:12px;color:#626c7b;font-weight:400}
+.inspect i{margin-left:auto;font-style:normal;color:#888;font-size:18px}
+.inspect[aria-expanded=true] i{transform:rotate(90deg)}
+.reviewItem .draft{margin:6px 0;background:#fcfcfd}
+.review details summary{min-height:36px}
+.planHint{font-size:12px}
+#content .preferences input[type=checkbox],#content .rights input[type=checkbox]{appearance:none;-webkit-appearance:none;display:block;flex:0 0 46px;min-width:46px;max-width:46px;width:46px;min-height:28px;height:28px;max-height:28px;padding:0;border:0;border-radius:18px;margin:0}
+#content :is(.rights,.preferences) input[type=checkbox]:before{width:22px;height:22px;left:3px;top:3px}
+#content :is(.rights,.preferences) input[type=checkbox]:checked:before{left:21px}
+#content .rights label,.prefGroup label{min-height:48px}
+.preferences summary{display:flex;align-items:center;gap:10px;list-style:none;min-height:48px;font-weight:500;font-size:15px}
+.preferences summary::-webkit-details-marker{display:none}
+.preferences summary:after{content:"›";font-size:21px;margin-left:auto;color:#80838b}
+.preferences details[open] summary:after{transform:rotate(90deg)}
+#soundName{margin-left:auto;color:var(--dim);font-size:14px}
+#soundName+*{margin-left:0}
+.preferences small:empty,#copied:empty{display:none}
+.prefGroup details label{margin-bottom:8px}
+.preferences .prefGroup{padding-top:7px;gap:4px}
+.inviteCard{padding:4px 0 14px}
+.linkBar,.networks{display:flex;align-items:center;gap:6px}
+.linkBar{background:#f3f4f6;padding:2px 4px;border-radius:14px}
+.linkBar #url{margin:0;min-width:0;flex:1;padding:8px;background:none;color:#343946;font-size:14px}
+.linkBar #share,#linkHelp{flex:none;width:46px;height:46px;display:grid;place-items:center;background:transparent;padding:0}
+.networks{justify-content:space-around;margin:10px 0 0}
+.networks button:not([hidden]){background:none;padding:4px;display:flex;flex-direction:column;align-items:center;gap:5px;font-size:12px;font-weight:500}
+.networks svg{width:29px;height:29px}
+.networks #linkHelp svg{width:22px;color:var(--dim)}
+#linkPolicy{font-size:13px;color:var(--dim);margin-top:10px}
+#content:has(#quantity) #rename{width:calc(100% - 86px);min-height:50px;height:54px;padding:15px 8px;resize:none}
+#content:has(#quantity) #mic{top:6px;right:0}
+#content #quantity{position:absolute;right:43px;top:0;width:55px;height:54px;padding:4px;text-align:center;margin:0;font-size:15px}
+#content:has(#quantity) #rename{width:calc(100% - 104px)}
+#quantity::placeholder{font-size:12px}
+.foodTabs{display:flex;overflow-x:auto;scrollbar-width:none;gap:6px;margin:8px 0;scroll-padding:6px}
+.foodTabs button{white-space:nowrap;flex:none;padding:7px 12px;min-height:40px;font-size:13px;background:#f3f4f6}
+.foodTabs button[aria-pressed=true]{background:#2d333f;color:white}
+.orderHead #popular{font-size:13px;color:var(--dim);font-weight:500}
+.orderHead .dots{max-width:52%;overflow:hidden}
+.grocery .sheet button{min-height:48px}
+.alarm .wide{margin-top:7px}
+.alarm p:empty{display:none}
+@media(max-height:540px){.fixedTop{position:relative}.intro{bottom:4px}.alarm{padding:12px}.alertSymbol{display:none}}
+
+.brief .pick,.foodTabs button,.scopeChoice{box-shadow:none}
+.review{overflow-x:hidden}
+#content:has(#quantity) #rename{line-height:24px;overflow-y:auto;scrollbar-width:none}
+.review .draft input[type=datetime-local]{display:block;max-width:100%;min-width:0}
+#content .brief .inspect span{min-width:0}
+#reminders,#shopping{max-height:none;overflow:visible}
+#content #share{margin:0;width:46px;min-width:46px}
+#content #share svg{width:21px;height:21px}
+
