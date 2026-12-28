@@ -97,3 +97,16 @@ test('Local and AI planner constraints', () =>
   run(
     "assert.equal(detectOp('мне надо купить молоко')?.op,undefined);assert.equal(detectOp('молоко не надо').op,'remove');assert.equal(speechSignal('завтра без звука за 15 минут').lead,15);const plan=normalizeAI([{kind:'event',id:'a',group:'g',name:'Meeting',at:stamp(+date(1,10)),minutes:45},{kind:'good',name:'Pens',group:'g'},{kind:'reminder',name:'Call',at:stamp(+date(1,10)),after:'a'}],'Meeting then call');assert.equal(plan[1].parent,plan[0].uid);assert.equal(clock(plan[2].at),'10:45');assert.equal(modelPlan([{kind:'todo',name:'task',priority:3}])[0].priority,0)"
   ))
+
+test('Restocking, trailing purchase verb, purpose and non-shopping cases', () =>
+  run(`
+    const phrase='Так у нас закончились памперсы и надо ещё будет для фонаря батарейки купить'
+    const plan=enrichPlan(localPlan(cleanSpeech(phrase)),phrase)
+    assert.deepEqual(plan.map(x=>[x.kind,x.name]),[['good','Памперсы'],['good','Батарейки для фонаря']])
+    assert.equal(spokenPurchase('молоко закончилось').name,'Молоко')
+    assert.equal(spokenPurchase('закончилась тренировка'),undefined)
+    assert.equal(spokenPurchase('батарейки не надо покупать'),undefined)
+    assert.equal(spokenPurchase('для пульта две батарейки купить').qty,'2')
+    assert.equal(food('Батарейки для игрушки'),'🔋')
+    assert.equal(normalizeAI([{kind:'todo',name:'закончился хлеб'}],'закончился хлеб')[0].kind,'good')
+  `))

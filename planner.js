@@ -34,6 +34,25 @@ function seed(kind) {
 function allowedKind(k) {
   return !invite || access.scope === 'both' || access.scope === (k === 'good' ? 'goods' : 'tasks')
 }
+// Infer restocking only for known products. A meeting or a holiday can end too.
+function spokenPurchase(text) {
+  const s = text.trim().replace(/[.!?,]+$/, '')
+    .replace(/^(?:(?:так|ну|мне|нам|надо|нужно|ещ[её]|будет|пожалуйста)\s+)+/i, '')
+  if (/(^|\s)(?:не|уже|напомни|проверить|попросить|узнать|когда|если|ли)(?=\s|$)/i.test(s)) return
+  const depleted = '(?:за)?кончил(?:ись|ся|ась|ось)'
+  const stock = s.replace(/^у\s+\S+\s+/i, '')
+  const shortage = stock.match(new RegExp('^(?:' + depleted + '|нет больше|больше нет|заканчиваются|заканчивается)\\s+(.+)$','i')) ||
+    stock.match(new RegExp('^(.+?)\\s+(?:' + depleted + '|заканчиваются|заканчивается)$','i'))
+  const end = s.match(/^(.+?)\s+(?:купить|докупить|приобрести|купи)$/i)
+  if (!shortage && !end) return
+  let name = (shortage || end)[1]
+  const purpose = name.match(/^для\s+(\S+)\s+(.+)$/i)
+  if (purpose) name = purpose[2]
+  if (shortage && !foodInfo(name)[1]) return
+  const item = quantityOf(name)
+  item.name = item.name[0].toUpperCase() + item.name.slice(1) + (purpose ? ' для ' + purpose[1] : '')
+  return item
+}
 function localPlan(raw) {
   const out = []
   let shopping = false
@@ -79,9 +98,10 @@ function localPlan(raw) {
       product = productName(action)
     const explicit = /^(напомни|remind)/i.test(clean)
     const verb = /^[а-яё]+(?:ть|ться|ти|чь)\s|^(call|clean|wash|pay|check|send|fix|visit|book)\s/i.test(action)
-    shopping = !explicit && (action !== product || (shopping && !time && !verb && !rule))
+    const inferred = !explicit && spokenPurchase(action)
+    shopping = !explicit && (inferred || action !== product || (shopping && !time && !verb && !rule))
     if (shopping && product) {
-      out.push({ ...seed('good'), ...quantityOf(product), priority, repeat: rule || null })
+      out.push({ ...seed('good'), ...(inferred || quantityOf(product)), priority, repeat: rule || null })
       if (!time) continue
     }
     const k = time || explicit || rule ? 'reminder' : 'todo'

@@ -160,6 +160,8 @@ const foodPatterns = [...new Set([...extraFoods, ...foods])].map(f => [new RegEx
 function foodInfo(s) {
   const q = norm(s)
   if (productIndex.has(q)) return productIndex.get(q)
+  const product = q.split(/\s+(?:для|for)\s+/, 1)[0]
+  if (product !== q) return foodInfo(product)
   if (/ножк|окороч|голен|бедр|legs|drumstick|thigh/.test(q)) return ['🍗', '', '', '', 2]
   if (/ошеек|ошейк|свин.*ше[яю]|pork neck/.test(q)) return ['🥩', '', '', '', 2]
   if (/лобстер|омар|lobster/.test(q)) return ['🦞', '', '', '', 2]
