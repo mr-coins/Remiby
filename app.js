@@ -142,6 +142,7 @@ const dbKey=family?'remiby.family.settings':'remiby.1', read=()=>JSON.parse(loca
 let db=read(),en=db.lang==='en',locale=()=>en?'en-US':'ru-RU'
 const escapeHTML=s=>String(s).replace(/[&<>"']/g,x=>'&#'+x.charCodeAt(0)+';')
 const art={
+ frequent:'M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5m4-1v5l3 2',
  plus:'M12 5v14M5 12h14',
  bell:'M5 10a7 7 0 0 1 14 0v4l2 4H3l2-4zM10 21h4',
  bag:'M4 7h16l1 14H3zM8 10V6a4 4 0 1 1 8 0v4',
@@ -173,7 +174,7 @@ const fmt=(t,o)=>new Date(t).toLocaleDateString(locale(),o)
 const dayLabel=t=>[0,1,2].map(d=>date(d).toDateString()).includes(new Date(t).toDateString())?[ru('Сегодня','Today'),ru('Завтра','Tomorrow'),ru('Послезавтра','In two days')].find((v,d)=>date(d).toDateString()===new Date(t).toDateString()):fmt(t,{day:'numeric',month:'short',year:'numeric'})
 function timeIcon(at){
  const h=new Date(at).getHours()
- const path=at<Date.now()?'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0':at>=+date(2)?'M3 6h18v15H3zM3 10h18M7 3v5m10-5v5M8 15h4':h<5||h>=21?'M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12Z':h<11||h>=17?'M2 18h20M6 18a6 6 0 1 1 12 0M3 11l2 2m14 0 2-2M12 2v7'+(h<11?'M9 5l3-3 3 3':'M9 6l3 3 3-3'):'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1'
+ const path=at<Date.now()?'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0':at>=+date(2)?'M3 6h18v15H3zM3 10h18M7 3v5m10-5v5M8 15h4':at>=+date(1)?'M3 6h18v15H3zM3 10h18M7 3v5m10-5v5M8 15h8m-3-3 3 3-3 3':h<5||h>=21?'M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12Z':h<11||h>=17?'M2 18h20M6 18a6 6 0 1 1 12 0M3 11l2 2m14 0 2-2M12 2v7'+(h<11?'M9 5l3-3 3 3':'M9 6l3 3 3-3'):'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1'
  return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>'
 }
 const when=r=>dayLabel(r.at)+' · '+clock(r.at)+(r.range?'–'+clock(r.at+3600000):'')
@@ -183,7 +184,14 @@ const foods=[
 foods.push(['🥩','Свинина','Pork','свинин|pork'])
 foods.push(['🥣','Каша','Porridge','каш[аиу]|porridge'],['🌾','Овсянка','Oats','овся|геркулес|oat'],['🌰','Гречка','Buckwheat','греч|buckwheat'],['🌾','Пшено','Millet','пшен|millet'],['🥣','Хлопья','Cereal','хлопь|cereal'],['🥛','Кефир','Kefir','кефир|kefir'],['🥣','Творог','Cottage cheese','творог|cottage'],['🥣','Сметана','Sour cream','сметан|sour cream'],['🥛','Йогурт','Yogurt','йогур|yogurt'],['🥬','Капуста','Cabbage','капуст|cabbage'],['🥬','Зелень','Greens','зелень|укроп|greens'],['🧄','Чеснок','Garlic','чеснок|garlic'],['🫘','Фасоль','Beans','фасол|bean'],['🥫','Горошек','Peas','горош|peas'],['🧂','Соль','Salt','соль|salt'],['🧊','Сахар','Sugar','сахар|sugar'],['🌾','Мука','Flour','мука|flour'],['🍊','Апельсины','Oranges','апельс|orange'],['🫗','Растительное масло','Cooking oil','растительн|cooking oil'],['🧃','Сок','Juice','сок|juice'],['🧴','Шампунь','Shampoo','шампун|shampoo'],['🧽','Губки','Sponges','губк|sponge'])
 foods.push(['🫙','Майонез','Mayonnaise','майонез|mayo'],['🍅','Кетчуп','Ketchup','кетчуп|ketchup'])
-const food=s=>/ножк|окороч|голен|бедр|legs|drumstick|thigh/.test(norm(s))?'🍗':foods.find(f=>new RegExp(f[3]).test(norm(s)))?.[0]||'🛍️'
+const extraFoods=[
+ ['🍋','Лимон','Lemon','лимон|lemon'],['🍊','Мандарины','Tangerines','мандарин|tangerine'],['🍐','Груши','Pears','груш|pear'],['🍇','Виноград','Grapes','виноград|grapes'],['🍓','Клубника','Strawberries','клубник|strawberr'],['🫐','Голубика','Blueberries','голубик|черник|blueberr'],['🥑','Авокадо','Avocado','авокад|avocado'],['🥦','Брокколи','Broccoli','броккол|broccoli'],['🫑','Сладкий перец','Bell pepper','перец|перц|pepper'],['🍄','Грибы','Mushrooms','гриб|шампиньон|mushroom'],['🍆','Баклажаны','Eggplant','баклажан|eggplant'],['🌽','Кукуруза','Corn','кукуруз|corn'],['🥬','Салат','Lettuce','салат|шпинат|lettuce|spinach'],['🍠','Свёкла','Beetroot','свекл|beet'],['🥒','Кабачки','Zucchini','кабач|zucchini'],
+ ['🥓','Бекон','Bacon','бекон|bacon'],['🌭','Сосиски','Sausages','сосис|колбас|сардель|sausage'],['🥩','Фарш','Minced meat','фарш|mince'],['🦃','Индейка','Turkey','индей|индюш|turkey'],['🍤','Креветки','Shrimp','кревет|shrimp'],['🥟','Пельмени','Dumplings','пельмен|вареник|dumpling'],['🥫','Тунец','Tuna','тунец|тунца|tuna'],['🥛','Сливки','Cream','сливки|cream$'],['🥯','Булочки','Rolls','булоч|булк|rolls'],['🥖','Багет','Baguette','багет|baguette'],['🫓','Лаваш','Flatbread','лаваш|flatbread'],['🥜','Орехи','Nuts','орех|миндал|арахис|nuts'],['🍯','Мёд','Honey','мед$|honey'],['🍪','Печенье','Cookies','печень[ея]|cookies'],['🍫','Шоколад','Chocolate','шоколад|chocolate'],['🍬','Конфеты','Candy','конфет|candy'],['🍦','Мороженое','Ice cream','морожен|ice cream'],['🥤','Газировка','Soda','газиров|кола|лимонад|soda'],['🧊','Лёд','Ice','лед$|^ice$'],
+ ['🪥','Зубная паста','Toothpaste','зубн|tooth'],['🧴','Гель для душа','Shower gel','гель для душа|shower gel'],['🧻','Туалетная бумага','Toilet paper','туалетн|toilet paper'],['🧻','Салфетки','Wipes','салфет|wipes'],['🗑️','Мусорные пакеты','Trash bags','мусор|trash bag'],['🫧','Стиральный порошок','Laundry detergent','стиральн|стирки|порошок|laundry'],['🧽','Средство для посуды','Dish soap','посуд|dish soap'],['🔋','Батарейки','Batteries','батарей|batteries'],['💡','Лампочки','Light bulbs','лампоч|light bulb'],['🐈','Корм для кошки','Cat food','кош[ке]|кота|cat food'],['🐕','Корм для собаки','Dog food','собак|dog food'],['🍼','Детская смесь','Baby formula','смесь|formula'],['👶','Подгузники','Diapers','подгуз|памперс|diaper']
+]
+foods.push(...extraFoods)
+const food=s=>extraFoods.find(f=>new RegExp(f[3]).test(norm(s)))?.[0]||basicFood(s)
+const basicFood=s=>/ножк|окороч|голен|бедр|legs|drumstick|thigh/.test(norm(s))?'🍗':foods.find(f=>new RegExp(f[3]).test(norm(s)))?.[0]||'🛍️'
 const priorityName=n=>[ru('Без срочности','Normal'),ru('Срочно','Urgent'),ru('Очень срочно','Very urgent'),ru('В первую очередь','Top priority')][n]
 const flame=n=>'<svg viewBox="0 0 24 24" fill="'+(n?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 22C5 22 2 15 6 9c0 2 1 3 2 3C7 7 13 5 11 2c5 2 6 6 5 9 1-1 2-2 2-4 6 9 1 15-6 15Z"/>'+(n?'<path stroke="none" fill="white" d="M12 20q-4-1 0-7 5 6 0 7Z"/>':'')+'</svg>'+(n?'<sup>'+n+'</sup>':'')
 function fire(n=0,id='',name=''){
@@ -235,7 +243,7 @@ document.addEventListener('contextmenu',e=>{const b=e.target.closest('.fire');if
 document.addEventListener('click',e=>{
  const b=e.target.closest('.fire');if(!b)return
  e.stopPropagation();e.preventDefault()
- if(!picker.open)setLevel(b,(Number(b.dataset.level)+1)%4)
+ if(!picker.open)setLevel(b,Number(b.dataset.level)?0:1)
 },true)
 document.addEventListener('keydown',e=>{const b=e.target.closest('.fire');if(b&&e.key==='ArrowDown'){e.preventDefault();chooseLevel(b)}})
 function drawBasketFire(){
@@ -245,7 +253,7 @@ function drawBasketFire(){
 function view(){
  const mode=location.hash.slice(1)
  document.body.dataset.view=mode
- $('#back').hidden=!['tasks','goods'].includes(mode)
+ $('#back').hidden=!['tasks','goods','frequent'].includes(mode)
  $('#add').hidden=true
  if(mode!=='goods'){product.value='';shoppingLevel=0;drawBasketFire()}
  render();window.scrollTo(0,0)
@@ -272,6 +280,15 @@ function suggest(){
 function productName(s){
  return s.trim().replace(/^(?:(?:мне |нам )?(?:надо |нужно )?)?(?:купи(?:ть|те)?|докупить|взять|добавь(?:те)?(?: в (?:список(?: покупок)?|корзину))?|(?:please )?buy|add)[,:\s]+(?:пожалуйста[, ]+)?/iu,'').trim()
 }
+function frequencies(){
+ const map=new Map()
+ for(const g of db.goods){
+ const k=norm(g.name),row=map.get(k)||{name:g.name,used:0,last:0,active:false}
+ row.used+=g.used||1;row.active||=!g.done;row.last=Math.max(row.last,g.done||g.added||0)
+ map.set(k,row)
+ }
+ return [...map.values()].sort((a,b)=>b.used-a.used||b.last-a.last)
+}
 function buy(s,repeat=null){
  const name=productName(s);if(!name)return
  const match=db.goods.find(g=>!g.done&&norm(g.name)===norm(name))||db.goods.find(g=>norm(g.name)===norm(name))
@@ -297,13 +314,27 @@ function render(){
  $(shop?'#st':'#rt').innerHTML='<button data-list="'+(shop?'goods':'tasks')+'">'+icon(shop?'bag':'bell')+(shop?ru('Покупки','Shopping'):ru('Напоминания','Reminders'))+'<span>'+active.length+'</span><i>›</i></button>'
  const row=r=>`<div class="row" data-id="${r.id}"><button data-check ${invite&&(!canFinish||r.done)?'disabled':''} aria-label="${r.done?ru('Вернуть','Restore'):ru('Отметить','Complete')} ${escapeHTML(r.name)}">${r.done?'✓':'<i class="circle"></i>'}</button>${shop?'<span class="food">'+food(r.name)+'</span>':''}<button class="item" ${invite?'disabled':''}>${escapeHTML(r.name)}${shop?'':'<small class="'+(!r.done&&r.at<Date.now()?'late':'')+'">'+timeIcon(r.at)+when(r)+'</small>'}${r.repeat?'<small>↻ '+repeatText(r.repeat)+'</small>':''}</button>${invite?'':r.done?'<button class="again" aria-label="'+ru('Повторить','Repeat')+'"><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 4 9l5 5M4 9h10a5 5 0 0 1 0 10h-3"/></svg></button>':fire(r.priority,r.id,r.name)}</div>`
  const empty=shop?ru('Список пуст','Your list is empty'):ru('Всё спокойно','All clear')
+ if(shop&&location.hash==='#frequent'){
+ const all=frequencies()
+ $('#st').innerHTML='<button>'+icon('frequent')+ru('Мои покупки','My staples')+'</button>'
+ holder.innerHTML=all.length?all.map(g=>'<button class="favorite" data-buy="'+escapeHTML(g.name)+'" '+(g.active?'disabled':'')+'><span class="food">'+food(g.name)+'</span><span>'+escapeHTML(g.name)+'</span><i>'+(g.active?'✓':'+')+'</i></button>').join(''):'<div class="empty">'+ru('Здесь появятся ваши покупки','Your purchases will appear here')+'</div>'
+ holder.onclick=e=>{const b=e.target.closest('[data-buy]');if(b&&!b.disabled)buy(b.dataset.buy)}
+ continue
+ }
  const shown=shop||location.hash==='#tasks'?active:active.slice(0,5)
  holder.innerHTML=(active.length?shown.map(row).join(''):`<div class="empty">${drawing(shop)}<div><b>${empty}</b><small>${shop?ru('Отмечайте покупки прямо в магазине.','Check things off as you shop.'):ru('Здесь появятся ближайшие дела.','Upcoming reminders will appear here.')}</small></div></div>`)+(shown.length<active.length?'<button class="more" data-list="tasks">'+ru('Ещё','More')+' '+(active.length-shown.length)+' ›</button>':'')+(done.length?'<details '+(opened?'open':'')+'><summary>'+(shop?ru('Куплено','Bought'):ru('Выполнено','Completed'))+' · '+done.length+'</summary>'+done.map(row).join('')+'</details>':'')
+ if(shop){
+ const button=document.createElement('button')
+ button.className='favoritesLink'
+ button.innerHTML=icon('frequent')+ru('Мои частые покупки','My staples')+'<i>›</i>'
+ button.onclick=()=>location.hash='frequent'
+ holder.querySelector('details')?holder.querySelector('details').before(button):holder.append(button)
+ }
  holder.onclick=e=>{
  const r=data.find(x=>x.id===e.target.closest('.row')?.dataset.id);if(!r)return
  if(r.done){
  if(invite)return
- if(shop){r.done=0;r.used++;r.added=Date.now();commit()}
+ if(shop){if(data.some(g=>!g.done&&norm(g.name)===norm(r.name)))return toast(ru('Уже в списке','Already listed'));r.done=0;r.used++;r.added=Date.now();commit()}
  else{
  const d=new Date(r.at)
  if(+d<=Date.now()){
@@ -311,6 +342,7 @@ function render(){
  if(+t<=Date.now())t.setDate(t.getDate()+1)
  r.at=+t
  }
+ if(data.some(x=>!x.done&&x.at===r.at&&norm(x.name)===norm(r.name)))return toast(ru('Уже в списке','Already listed'))
  r.done=0;r.fired=false;r.priority=0
  localStorage.removeItem('alarm:'+r.id)
  commit();toast(when(r),()=>edit(r),ru('Изменить','Edit'))
@@ -385,12 +417,46 @@ function headerTools(r,shop,onRepeat,again){
  box.hidden=true;onRepeat(rule)
  }
  display(rule)
- if(r?.id){
+ if(r?.id&&!shop){
  const b=document.createElement('button')
- b.className='wide';b.textContent=r.done?ru('Возобновить','Resume'):ru('Повторить','Repeat once')
+ b.className='wide';b.textContent=r.done?ru('Возобновить','Resume'):ru('Через час','In an hour')
  b.onclick=again;$('#save').before(b)
  }
  return {display,get:()=>rule}
+}
+function pages(grid,head,size,index=0){
+ const items=Array.from(grid.children),count=Math.ceil(items.length/size)
+ head.querySelector('.dots')?.remove()
+ grid.classList.add('pages')
+ for(let i=0;i<count;i++){
+ const group=document.createElement('div')
+ group.className='sheet'
+ group.append(...items.slice(size*i,size*(i+1)))
+ grid.append(group)
+ }
+ grid.onscroll=null
+ if(count<2){grid.scrollLeft=0;return}
+ const dots=document.createElement('span')
+ dots.className='dots'
+ head.append(dots)
+ for(let i=0;i<count;i++){
+ const b=document.createElement('button')
+ b.setAttribute('aria-label',ru('Страница ','Page ')+(i+1))
+ b.onclick=()=>grid.scrollTo({left:i*(grid.clientWidth+8),behavior:'smooth'})
+ dots.append(b)
+ }
+ const mark=i=>Array.from(dots.children).forEach((b,n)=>b.setAttribute('aria-current',i===n?'page':'false'))
+ grid.onscroll=()=>mark(Math.round(grid.scrollLeft/(grid.clientWidth+8)))
+ index=Math.min(count-1,index)
+ mark(index)
+ grid.scrollLeft=index*(grid.clientWidth+8)
+}
+function sky(n){
+ const phase=Math.max(0,Math.sin(Math.PI*(n-300)/960))
+ const y=16-5*phase,hue=24+28*phase
+ const moon='<path fill="#bddbff" d="M20 16A10 10 0 0 1 8 3a10 10 0 1 0 12 13"/><path fill="#fff4bd" d="m16 2 1 3 3 1-3 1-1 3-1-3-3-1 3-1z"/>'
+ const sun='<g transform="translate(12 '+y+')" fill="hsl('+hue+' 100% 65%)"><circle r="'+(4+phase*1.6)+'"/>'+Array.from({length:8},(_,i)=>'<rect x="-0.9" y="-10" width="1.8" height="3" rx=".9" transform="rotate('+45*i+')"/>').join('')+'</g>'
+ return '<svg aria-hidden="true" viewBox="0 0 24 24">'+(n<300||n>=1260?moon:sun+(phase<.65?'<path d="M2 18H22M7 21H17" stroke="#ffc792" stroke-width="1.6" stroke-linecap="round"/>':''))+'</svg>'
 }
 function buyModal(r){
  goodLevel=r?.priority||0
@@ -398,13 +464,14 @@ function buyModal(r){
  const field=$('#rename')
  field.value=r?.name||''
  const picks=[2,1,3,0,25,5,7,11,6,24,4,23,8,12,10,13,15,16,18,19,22]
- const old=db.goods.filter(g=>g.done&&g!==r).sort((a,b)=>b.used-a.used||b.done-a.done)
+ const old=frequencies().filter(g=>!g.active)
  const options=[...old.slice(0,4),...picks.map(i=>({name:foods[i][en?2:1]})),...old,...foods.map(f=>({name:f[en?2:1]}))]
  function fill(){
  const q=norm(productName(field.value)),seen=new Set(db.goods.filter(g=>!g.done&&g!==r).map(g=>norm(g.name)))
  $('#popular').textContent=q?ru('Подсказки','Suggestions'):ru('Частые покупки','Popular items')
  const shown=options.filter(g=>{let k=norm(g.name);if(seen.has(k)||!k.split(' ').some(w=>w.startsWith(q)))return false;seen.add(k);return true}).slice(0,16)
  $('.grocery').scrollLeft=0;$('.grocery').innerHTML=shown.map(g=>'<button data-name="'+escapeHTML(g.name)+'"><span>'+food(g.name)+'</span>'+escapeHTML(g.name)+'</button>').join('')
+ pages($('.grocery'),$('.orderHead'),4)
  $('#popular').textContent=shown.length?$('#popular').textContent:''
  $('#warning').textContent=''
  $('#save').disabled=!q
@@ -477,7 +544,7 @@ function edit(r){
  let autoRule=false
  const cycle=headerTools(r,false,()=>{autoRule=false;refresh()},()=>{
  const copy={...r,done:0,fired:false,at:r.at>Date.now()?r.at:later(60)}
- if(!r.done){delete copy.id;copy.repeat=null;copy.at=later(60)}
+ if(!r.done)copy.at=later(60)
  edit(copy)
  })
  function understand(spoken){
@@ -508,7 +575,7 @@ function edit(r){
  $('#hint').textContent=at<=Date.now()?ru('Выберите время в будущем','Choose a future time'):range?ru('Сигнал в начале интервала','Alert at the start of the hour'):''
  $('#save').disabled=!input.value.trim()||at<=Date.now()
  }
- let adaptive=false
+ let adaptive=false,page=0
  function near(){
  const grid=$('#choices .grid')
  const quarter=900000,mid=Math.round(at/quarter)*quarter
@@ -523,22 +590,23 @@ function edit(r){
  if(h>=24)return dayLabel(t)
  return ru('Через ','In ')+(h?h+ru(' ч ','h '):'')+(m?m+ru(' мин','m'):'')
  }
- grid.innerHTML=ordered.map(t=>'<button data-at="'+t+'" aria-pressed="'+(t===at)+'">'+clock(t)+'<small>'+label(t)+'</small></button>').join('')+'<button id="standard" style="grid-column:1/-1;text-align:center">'+ru('Все варианты','All presets')+'</button>'
- grid.querySelectorAll('[data-at]').forEach(b=>b.onclick=()=>{at=Number(b.dataset.at);manual=true;range=false;draw()})
- $('#standard').onclick=()=>{adaptive=false;draw()}
+ grid.innerHTML=ordered.map(t=>'<button data-at="'+t+'" aria-pressed="'+(t===at)+'">'+clock(t)+'<small>'+label(t)+'</small></button>').join('')+presets.filter(([,a])=>!ordered.includes(a)).slice(0,6).map(([t,a])=>'<button data-at="'+a+'">'+t+'<small>'+clock(a)+'</small></button>').join('')
+ pages(grid,$('.timeHead'),6,page)
+ grid.querySelectorAll('[data-at]').forEach(b=>b.onclick=()=>{page=Math.round(grid.scrollLeft/(grid.clientWidth+8));at=Number(b.dataset.at);manual=true;range=false;draw()})
+
  }
  function draw(){
  const choices=$('#choices');month=new Date(at);month.setDate(1);if(custom&&shownMonth)month=shownMonth
  if(!custom){
- choices.innerHTML='<div class="grid">'+presets.slice(0,8).map(([t,a])=>'<button data-at="'+a+'" aria-pressed="'+(a===at&&!range)+'">'+t+'<small>'+clock(a)+'</small></button>').join('')+'</div><button class="wide" id="custom">'+icon('clock')+' '+ru('Выбрать дату и время','Pick date and time')+'</button>'
- choices.querySelectorAll('[data-at]').forEach(b=>b.onclick=()=>{manual=true;at=+b.dataset.at;range=false;draw()})
+ choices.innerHTML='<div class="timeHead"></div><div class="grid">'+presets.slice(0,12).map(([t,a])=>'<button data-at="'+a+'" aria-pressed="'+(a===at&&!range)+'">'+t+'<small>'+clock(a)+'</small></button>').join('')+'</div><button class="wide" id="custom">'+icon('clock')+' '+ru('Выбрать дату и время','Pick date and time')+'</button>'
+ choices.querySelectorAll('[data-at]').forEach(b=>b.onclick=()=>{page=Math.round($('#choices .grid').scrollLeft/($('#choices .grid').clientWidth+8));manual=true;at=+b.dataset.at;range=false;draw()})
   choices.insertAdjacentHTML('afterbegin','<div class="scale"><output></output><input type="range" min="0" max="1435" step="5" aria-label="'+ru('Время суток','Time of day')+'"><div><span>'+ru('Ночь','Night')+'</span><span>'+ru('Утро','Morning')+'</span><span>'+ru('День','Day')+'</span><span>'+ru('Вечер','Evening')+'</span></div></div>')
- if(adaptive)near()
+ if(adaptive)near();else pages($('#choices .grid'),$('.timeHead'),6,page)
  const slider=$('.scale input'),tip=$('.scale output')
  slider.value=new Date(at).getHours()*60+new Date(at).getMinutes()
  function paint(){
  const n=Number(slider.value),p=n/1435
- tip.textContent=(n<330||n>=1260?'🌙':n<600?'🌅':n<1020?'☀️':'🌇')+' '+clock(at)
+ tip.innerHTML=sky(n)+' '+clock(at)
  tip.style.left='clamp(44px,'+p*100+'%,calc(100% - 44px))'
  slider.setAttribute('aria-valuetext',clock(at))
  }
@@ -550,7 +618,7 @@ function edit(r){
  at=new Date(anchor).setHours(0,n,0,0)
  if(auto&&at<=Date.now())at=+date(1,0,n)
  choices.querySelectorAll('[data-at]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.at===String(at)))
- adaptive=true;near();paint();refresh()
+ adaptive=true;page=0;near();paint();refresh()
  }
  $('#custom').onclick=()=>{custom=true;shownMonth=null;draw()}
  }else{
@@ -585,6 +653,8 @@ function edit(r){
  if(r?.id){$('#erase').onclick=()=>remove(r,'tasks')}
  $('#save').onclick=()=>{
  if(!input.value.trim()||at<=Date.now())return refresh()
+ const duplicate=db.tasks.find(x=>!x.done&&x.id!==r?.id&&x.at===at&&norm(x.name)===norm(parsed?.name||input.value))
+ if(duplicate){$('#hint').textContent=ru('Уже есть на это время','Already scheduled at this time');return}
  const entry=db.tasks.find(x=>x.id===r?.id)||{id:crypto.randomUUID()}
  Object.assign(entry,{repeat:cycle.get()?{...cycle.get(),anchor:new Date(at).getDate()}:null,priority:taskLevel,at,range,name:(parsed?.name||input.value.trim()),done:0,fired:false})
  if(!db.tasks.includes(entry))db.tasks.push(entry)
@@ -612,11 +682,11 @@ function pulse(ctx){
   const startSample=Math.round(rate*start)
   for(let i=0;i<duration*rate;i++){
    const t=i/rate,u=t/duration
-   const f=soft?487:675
+   const f=soft?487:830
    const p=2*Math.PI*(f*t+(soft?1.1:3.5)*(1-Math.exp(-24*t))+.045*Math.sin(2*Math.PI*5*t))
    const env=Math.sin(Math.PI/2*Math.min(1,t/.022,(duration-t)/.09))**2
    const wave=.6*Math.sin(p)+.26*Math.sin(p*1.503)+.14*Math.sin(p*2.01)
-   x[startSample+i]=(soft?.48:.94)*gain*env*(1-.26*u)*wave
+   x[startSample+i]=(soft?.76*gain*(1-.20*u)*wave:.92*Math.tanh(2.45*gain*wave))*env
   }
  }
  return b
@@ -625,7 +695,7 @@ async function ring(r){
  if(queue[0]?.id==='test')stopAlarm()
  queue.push(r)
  if(audio?.state==='suspended')audio.resume().catch(()=>{})
- const seconds=({short:3,long:30,loop:0})[db.duration]??30
+ const seconds=({short:3,long:30,loop:0})[db.duration]??0
  if(audio&&db.sound!=='silent'&&!source){
  source=audio.createBufferSource();source.buffer=pulse(audio);source.loop=true;source.connect(audio.destination);source.start()
  }
@@ -673,7 +743,7 @@ function settings(){
  <p>${family?ru('Список общий. Настройки сигнала действуют только на этом устройстве.','Shared list. Sound settings are local.'):ru('Списки и история хранятся в этом браузере.','Lists and history are stored in this browser.')}</p>
  <button class="wide" id="install">${ru('Установить Remiby','Install Remiby')}</button><small id="help"></small>`)
  $('#lang').value=en?'en':'ru';$('#lang').onchange=e=>{db.lang=e.target.value;en=db.lang==='en';commit();settings()}
- $('#duration').value=db.duration||'long';$('#duration').onchange=e=>{db.duration=e.target.value;commit()};$('#sound').value=db.sound;$('#sound').onchange=e=>{db.sound=e.target.value;commit()}
+ $('#duration').value=db.duration||'loop';$('#duration').onchange=e=>{db.duration=e.target.value;commit()};$('#sound').value=db.sound;$('#sound').onchange=e=>{db.sound=e.target.value;commit()}
  $('#familyOption').onclick=()=>{if(family)familyMenu();else{
  modal(ru('Семья','Family'),'<button class="wide primary" id="openFamily">'+ru('Открыть семейный список','Open family list')+'</button><button class="wide" id="sendList">'+ru('Скопировать активные записи в семью','Copy active items to family')+'</button><small>'+ru('Участники увидят копии. История и личные записи останутся здесь.','Members see copies. History and personal items stay here.')+'</small>')
  $('#openFamily').onclick=()=>location.href=familyOrigin+'/family#own'
