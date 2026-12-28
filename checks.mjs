@@ -23,7 +23,7 @@ function run(body) {
     family: false,
     invite: null,
     localMode: new Set(),
-    crypto: globalThis.crypto,
+    crypto: globalThis.crypto, URL,
     ru: a => a,
     assert,
     console,
@@ -33,6 +33,46 @@ function run(body) {
   }
   return vm.runInNewContext(model + '\n' + body, ctx, { timeout: 2500 })
 }
+test('Assignment is limited to another member with access to the section', () =>
+  run(`
+    ${extract('eligible', 'person')}
+    ${extract('peopleButtons', 'assignmentMenu')}
+    family = true
+    const selfId = 'owner', members = [{id:selfId,scope:'both'}], roster = []
+    assert.equal(peopleButtons({author:selfId,assignee:selfId},false), '')
+    members.push({id:'guest',scope:'goods'})
+    assert.equal(peopleButtons({},false), '')
+    assert.match(peopleButtons({},true), /class="assign"/)
+    assert.equal(peopleButtons({done:1},true), '')
+  `))
+test('Test and real alerts persist after sound timeout, including permission denial', async () => {
+  await run(`
+    ${app.slice(app.indexOf('async function clearNotification'), app.indexOf('function alertForMe'))}
+    ${extract('stopAudio', 'stopAlarm')}
+    const queue = [], notices = [], alarmActions = () => {}, msg = {}
+    const alarm = { showModal(){this.open=true}, querySelector:()=>msg }
+    let source, timer, audio, allowed = true
+    const permitted=()=>allowed, alarmDetails=()=>'', clearTimeout=()=>{}, setTimeout=fn=>{timer=fn;return fn}
+    const navigator={serviceWorker:{ready:Promise.resolve({scope:'https://example.org/',showNotification:(name,options)=>notices.push(options)})}}
+    ;(async()=>{
+      db.duration='short'
+      source={stop(){},disconnect(){}}
+      await ring({id:'test',name:'Test'})
+      assert.equal(notices[0].requireInteraction,true)
+      timer()
+      assert.equal(source,null)
+      assert.equal(alarm.open,true)
+      queue.length=0
+      await ring({id:'real',name:'Call',signal:'quiet'})
+      assert.equal(notices[1].silent,true)
+      queue.length=0
+      allowed=false
+      await ring({id:'other'})
+      assert.ok(msg.textContent)
+      assert.equal(queue.length,1)
+    })()
+  `)
+})
 test('All browser scripts parse together', () => {
   new vm.Script(source)
   for (const script of scripts) assert.ok(read('sw.js').includes("'" + script.split('.')[0] + "'"))

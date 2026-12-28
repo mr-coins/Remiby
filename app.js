@@ -293,7 +293,7 @@ $('.columns').addEventListener('click', e => {
     location.hash = target.dataset.list
 })
 function eligible(shop) {
-  return members.filter(m => m.scope === 'both' || m.scope === (shop ? 'goods' : 'tasks'))
+  return members.filter(m => m.id && m.id !== selfId && (m.scope === 'both' || m.scope === (shop ? 'goods' : 'tasks')))
 }
 function person(id) {
   if (!id) return { avatar: 0, name: ru('Автор неизвестен', 'Unknown author') }
@@ -329,7 +329,7 @@ function assigneeOptions(r, shop) {
 }
 function peopleButtons(r, shop) {
   if (!family) return ''
-  const other = r.author
+  const other = r.author && r.author !== selfId && (r.author === 'owner' || roster.some(m => m.id === r.author))
   const author = other
     ? '<button data-people aria-label="' +
       ru('Автор', 'Requested by') +
@@ -339,7 +339,8 @@ function peopleButtons(r, shop) {
       portrait(person(r.author).avatar) +
       '</button>'
     : ''
-  const assigned = r.assignee
+  const canDelegate = !invite && eligible(shop).length > 0
+  const assigned = r.assignee && (canDelegate || (invite && r.assignee !== selfId))
     ? '<button data-people class="assigned" aria-label="' +
       ru('Отвечает', 'Assigned to') +
       ' ' +
@@ -347,7 +348,7 @@ function peopleButtons(r, shop) {
       '">' +
       portrait(person(r.assignee).avatar) +
       '</button>'
-    : !invite && !r.done && eligible(shop).length
+    : canDelegate && !r.done
       ? '<button data-people class="assign" aria-label="' +
         ru('Назначить', 'Assign') +
         '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="9" cy="7" r="3.5"/><path d="M2 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2m0-11h6m-3-3v6"/></svg></button>'
@@ -365,7 +366,7 @@ function assignmentMenu(r, shop) {
       '</small><p>' +
       displayName(r.author) +
       '</p>' +
-      (invite || r.done
+      (invite || r.done || !eligible(shop).length
         ? '<small>' +
           ru('Отвечает', 'Assigned to') +
           '</small><p>' +
@@ -1078,7 +1079,7 @@ function headerTools(r, shop, onRepeat, again, priv = false) {
     b.onclick = again
     $('#save').before(b)
   }
-  if (family && !priv && !invite && members.length) {
+  if (family && !priv && !invite && eligible(shop).length) {
     const field = $(shop ? '#rename' : '#task')
     const control = document.createElement('div')
     control.className = 'assignField'
@@ -1869,13 +1870,17 @@ let source,
 const alarm = document.createElement('dialog')
 document.body.append(alarm)
 alarm.className = 'alarm'
-function stopAlarm() {
+function stopAudio() {
   clearTimeout(timer)
   if (source) {
     source.stop()
     source.disconnect()
     source = null
   }
+}
+function stopAlarm() {
+  stopAudio()
+  for (const item of queue) clearNotification(item)
   alarm.close()
   queue = []
 }
@@ -1928,6 +1933,7 @@ function alarmActions() {
   const canAssign = !test && family && !privateItem && !invite && eligible(false).length
   const next = () => {
     const rest = queue.slice(1)
+    queue = [r]
     stopAlarm()
     for (const item of rest) ring(item, true)
   }
@@ -1992,33 +1998,59 @@ function alarmActions() {
       next()
     }
 }
+async function clearNotification(item) {
+  try {
+    const sw = await navigator.serviceWorker?.getRegistration('./')
+    for (const n of (await sw?.getNotifications({ tag: String(item.id) })) || [])
+      if (n.data?.stamp === item.noticeStamp) n.close()
+  } catch {}
+}
+async function notifyAlarm(r) {
+  if (!permitted() || !navigator.serviceWorker) return false
+  try {
+    const stamp = r.noticeStamp = crypto.randomUUID()
+    const sw = await navigator.serviceWorker.ready
+    if (!queue.includes(r)) return false
+    const options = {
+      body: 'Remiby · ' + alarmDetails(r),
+      tag: String(r.id), icon: new URL('192.png', sw.scope).href,
+      data: { stamp }, requireInteraction: true,
+      silent: signalMode(r) === 'quiet' || db.sound === 'silent' || (!!source && audio?.state === 'running')
+    }
+    try {
+      await sw.showNotification(r.name, options)
+    } catch {
+      if (!queue.includes(r)) return false
+      const { body, tag, data, silent } = options
+      await sw.showNotification(r.name, { body, tag, data, silent })
+    }
+    if (!queue.includes(r)) await clearNotification(r)
+    return true
+  } catch {
+    return false
+  }
+}
 async function ring(r, resuming = false) {
   if (queue[0]?.id === 'test') stopAlarm()
+  if (!resuming) r = { ...r }
   queue.push(r)
   if (audio?.state === 'suspended') audio.resume().catch(() => {})
   const seconds = { short: 3, long: 30, loop: 0 }[db.duration] ?? 0
-  if (audio && signalMode(queue[0]) === 'ring' && db.sound !== 'silent' && !source) {
-    source = audio.createBufferSource()
-    source.buffer = pulse(audio)
-    source.loop = true
-    source.connect(audio.destination)
-    source.start()
-  }
   alarmActions()
   if (!alarm.open) alarm.showModal()
+  try {
+    if (audio && signalMode(queue[0]) === 'ring' && db.sound !== 'silent' && !source) {
+      source = audio.createBufferSource()
+      source.buffer = pulse(audio)
+      source.loop = true
+      source.connect(audio.destination)
+      source.start()
+    }
+  } catch { source = null }
   clearTimeout(timer)
-  if (seconds || !source) timer = setTimeout(stopAlarm, source ? seconds * 1000 : 6000)
-  if (!resuming && r.id !== 'test' && permitted() && navigator.serviceWorker)
-    try {
-      const sw = await navigator.serviceWorker.getRegistration('./')
-      if (sw?.active)
-        await sw.showNotification(r.name, {
-          body: 'Remiby · ' + alarmDetails(r),
-          tag: r.id,
-          icon: '192.png',
-          silent: signalMode(r) === 'quiet' || db.sound === 'silent' || audio?.state === 'running'
-        })
-    } catch {}
+  if (seconds && source) timer = setTimeout(stopAudio, seconds * 1000)
+  if (!resuming && !(await notifyAlarm(r)) && queue[0] === r)
+    alarm.querySelector('p').textContent = ru('Уведомления недоступны. Проверьте разрешения сайта.', 'Check site notification permissions.')
 }
 function alertForMe(r) {
   return (
@@ -2234,7 +2266,10 @@ function settings() {
     } catch {}
     $('#status').textContent = ru('Проверьте разрешения браузера.', 'Check site permissions or install the app.')
   }
-  $('#test').onclick = () => {
+  $('#test').onclick = async () => {
+    if (window.Notification?.permission === 'default')
+      try { await Notification.requestPermission() } catch {}
+    if (queue.length || !dialog.open) return
     ring({ id: 'test', name: ru('Проверка напоминания', 'Test reminder') })
     $('#status').textContent = ru('Тестовый сигнал · ', 'Test alert · ') + clock(Date.now())
   }

@@ -642,7 +642,10 @@ main .columns h2 { padding:0; margin:0; min-height:50px; gap:2px }
 .columns .row button.fire,.columns .row button.again { width:40px; min-height:46px; display:grid; place-items:center; flex:none; padding:0; margin-right:-9px }
 .columns .row .food { width:29px; min-width:29px; margin:0 6px 0 0; display:grid; place-items:center; font-size:21px }
 .columns .row .food svg { max-width:26px }
-.columns .row button.fire.level0 { opacity:.27 }
+.columns .row button.fire.level0,.columns .row button[data-people] { opacity:.27; color:#858a93; background:transparent; box-shadow:none; border:0 }
+[data-night] .columns .row button[data-people] { color:#9b9fab }
+.columns .row button[data-people] svg { width:var(--glyph); height:var(--glyph) }
+.columns .row button[data-people]:focus-visible { opacity:1 }
 .columns .row button.fire:not(.level0) { opacity:1 }
 .columns .empty { padding:8px 0; min-height:65px }
 .columns .favoritesLink,.columns .more,.columns details>summary { color:var(--dim); font-size:14px; font-weight:520; min-height:44px; line-height:1.4; letter-spacing:-.15px }
