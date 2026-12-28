@@ -28,7 +28,8 @@ if(family){
 }
 const shareData=()=>({tasks:db.tasks.map(({fired,...r})=>r),goods:db.goods})
 const copyData=()=>structuredClone(shareData())
-function setStatus(t){$('#syncStatus').textContent=t}
+let offer=null,filterKey=''
+function setStatus(t){$('#syncStatus').textContent=t;$('.familyBar').hidden=!/Нет |отказ|удал|Access denied|Not synced|failed/i.test(t)}
 async function request(op,extra={}){
  const response=await fetch('/api',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','x-remiby':'1'},body:JSON.stringify({op,invite,rev,scope:access.scope,...extra}),signal:AbortSignal.timeout(12000)})
  if(!response.ok)throw Error(String(response.status))
@@ -80,13 +81,17 @@ async function sync(rotate=false){
  
  const peopleChanged=JSON.stringify(roster)!==JSON.stringify(res.roster)
  selfId=res.self;roster=res.roster||[]
+ if(!filterKey){
+ filterKey='remiby.filters.'+selfId
+ try{const prefs=JSON.parse(localStorage.getItem(filterKey)||'{}');for(const k of kinds)setSection(k,prefs[k])}catch{}
+ render()
+ }
  $('.visibility').hidden=false
  markFilter()
  if(peopleChanged&&connected&&invite&&$('#joinList')===null&&!dialog.open)render()
- const changed=peopleChanged||rightsChanged||code!==res.code||JSON.stringify(members)!==JSON.stringify(res.members||[])||canFinish!==res.finish
- registered=res.registered;members=res.members||[];code=res.code;label=res.label;canFinish=res.finish;rev=res.rev
+ const changed=offer!==res.offer||peopleChanged||rightsChanged||code!==res.code||JSON.stringify(members)!==JSON.stringify(res.members||[])||canFinish!==res.finish
+ offer=res.offer;registered=res.registered;members=res.members||[];code=res.code;label=res.label;canFinish=res.finish;rev=res.rev
  if(changed){render();if(dialog.open&&$('#share')&&!content.inert)familyMenu()}
- $('#shareMenu').textContent=ru('Участники и доступ','Members & access')+(members.length?' · '+members.length:'')
  if(res.data){
  const next=structuredClone(res.data)
  for(const k of ['tasks','goods'])db[k]=dirty?mergeRows(base[k],db[k],next[k]):next[k]
@@ -117,9 +122,7 @@ async function sync(rotate=false){
 }
 function startFamily(){
  if(!family)return
- $('.fixedTop').insertAdjacentHTML('beforeend','<div class="familyBar"><small id="syncStatus"></small><button id="shareMenu"></button></div>')
- $('#shareMenu').textContent=ru('Участники и доступ','Members & access')
- $('#shareMenu').onclick=familyMenu
+ $('.fixedTop').insertAdjacentHTML('beforeend','<div class="familyBar" hidden><small id="syncStatus" role="status"></small></div>')
  $('.familyBar').insertAdjacentHTML('afterend','<div class="visibility" hidden><button id="mine">'+ru('Мне','Mine')+'</button><button id="everyone">'+ru('Все','All')+'</button></div>')
  $('.visibility').prepend($('#everyone'))
  $('.visibility').insertAdjacentHTML('beforeend','<button id="onlyLocal">'+ru('Моё','Private')+'</button>')
@@ -241,11 +244,7 @@ function bindRoles(initial=0,name=''){
 }
 const scopeName=k=>({both:ru('Все разделы','Both lists'),tasks:ru('Напоминания и задачи','Reminders and tasks'),goods:ru('Только покупки','Shopping only')})[k]
 const actionButton=(id,title,cls='')=>'<button class="wide '+cls+'" id="'+id+'">'+title+'</button>'
-function sharedShortcut(){
- if(family||!localStorage.getItem('remiby.shared')||$('#sharedShortcut'))return
- $('.fixedTop').insertAdjacentHTML('beforeend','<button id="sharedShortcut">'+familyIcon+ru('Участники и доступ','Members & access')+' ›</button>')
- $('#sharedShortcut').onclick=()=>location.href=familyOrigin+'/family#own'
-}
+function sharedShortcut(){}
 function personalFamily(){
  const known=localStorage.getItem('remiby.shared')==='yes'
  modal(ru('Участники и доступ','Members & access'),'<div class="setup"><div class="groupIcon">'+familyIcon+'</div><p>'+ru('В общий список попадут и выполненные записи.','Completed items will also be shared.')+'</p></div>'+
@@ -271,13 +270,12 @@ async function updateGroup(op,details){
  try{
  const out=await request(op,details)
  members=out.members;code=out.code;roster=out.roster;$('.visibility').hidden=false;render()
- $('#shareMenu').textContent=ru('Участники и доступ','Members & access')+(members.length?' · '+members.length:'')
  familyMenu()
  }catch{alert(ru('Не сохранилось. Повторите.','Could not save changes. Try again.'))}finally{content.inert=false}
 }
 function memberCard(m){
  const flags=[['complete',ru('Отмечать выполненное','Mark complete')],['edit',ru('Редактировать записи','Edit items')],['remove',ru('Удалять записи','Delete items')]]
- modal(ru('Участник','Member'),'<div class="profileScroll profile"><small>'+escapeHTML(m.device||'')+(m.joined?' · '+ru('С нами с ','Joined ')+fmt(m.joined,{day:'numeric',month:'short',year:'numeric'}):'')+'</small>'+rolePanel()+'<details class="accessOptions"><summary>'+ru('Права доступа','Permissions')+'</summary><h3>'+ru('Что доступно','Visible lists')+'</h3><select id="scope">'+['both','goods','tasks'].map(k=>'<option value="'+k+'">'+scopeName(k)+'</option>').join('')+'</select><small>'+ru('Просмотр и добавление','View and add')+'</small><div class="rights"><label>'+ru('Полный доступ к записям','Full item access')+'<input type="checkbox" id="allRights"></label>'+flags.map(([k,title])=>'<label>'+title+'<input type="checkbox" id="'+k+'"></label>').join('')+'</div><small id="rotation"></small>'+actionButton('disconnect',ru('Отключить участника','Remove member'),'danger')+'</details></div><div class="profileActions">'+actionButton('apply',ru('Сохранить','Save'),'primary')+'</div>')
+ modal(ru('Участник','Member'),'<div class="profileScroll profile"><small>'+escapeHTML(m.device||'')+(m.joined?' · '+ru('С нами с ','Joined ')+fmt(m.joined,{day:'numeric',month:'short',year:'numeric'}):'')+'</small>'+rolePanel()+'<details class="accessOptions"><summary>'+ru('Права доступа','Permissions')+'</summary><h3>'+ru('Что доступно','Visible lists')+'</h3><select id="scope">'+['both','goods','tasks'].map(k=>'<option value="'+k+'">'+scopeName(k)+'</option>').join('')+'</select><small>'+ru('Просмотр и добавление','View and add')+'</small><div class="rights"><label>'+ru('Полный доступ к записям','Full item access')+'<input type="checkbox" id="allRights"></label>'+flags.map(([k,title])=>'<label>'+title+'<input type="checkbox" id="'+k+'"></label>').join('')+'</div><small id="rotation"></small>'+actionButton('offerOwner',offer===m.id?ru('Отменить передачу','Cancel transfer'):ru('Передать владение','Transfer ownership'))+actionButton('disconnect',ru('Отключить участника','Remove member'),'danger')+'</details></div><div class="profileActions">'+actionButton('apply',ru('Сохранить','Save'),'primary')+'</div>')
  const selected=bindRoles(m.avatar,m.name)
  $('#scope').value=m.scope
  $('#scope').onchange=()=>$('#rotation').textContent=$('#scope').value!==m.scope&&$('#scope').value!=='both'?ru('Ссылка для новых участников изменится. Подключённые останутся.','The invitation link will change. Existing members stay connected.'):''
@@ -289,21 +287,32 @@ function memberCard(m){
  $('#apply').onclick=()=>{
  const {avatar,name}=selected()
  if(!name){$('#memberName').focus();return}
- updateGroup('profile',{token:m.token,avatar,name,scope:$('#scope').value,...Object.fromEntries(flags.map(([k])=>[k,$('#'+k).checked]))})
+ updateGroup('profile',{token:m.id,avatar,name,scope:$('#scope').value,...Object.fromEntries(flags.map(([k])=>[k,$('#'+k).checked]))})
  }
- $('#disconnect').onclick=()=>{if(confirm(ru('Отключить участника и заменить ссылку?','Remove member and replace the invitation link?')))updateGroup('remove',{token:m.token})}
+ $('#offerOwner').onclick=async()=>{
+ const to=offer===m.id?'':m.id
+ if(to&&!confirm(ru('Передать список участнику ','Transfer this list to ')+m.name+ru('? После принятия вы потеряете доступ. Предложение действует сутки.','? You lose access upon acceptance. Offer expires in 24 hours.')))return
+ try{await request('offer',{to});offer=to||null;familyMenu()}catch{alert(ru('Ошибка передачи','Transfer failed'))}
+ }
+ $('#disconnect').onclick=()=>{if(confirm(ru('Отключить участника и заменить ссылку?','Remove member and replace the invitation link?')))updateGroup('remove',{token:m.id})}
 }
 function familyMenu(fresh=false){
  const host=connected&&!invite&&code
  const title=ru('Участники и доступ','Members & access')
  let body=''
  if(host){
- body=sharePanel()+(members.length?'<h3>'+ru('Участники','Members')+' · '+members.length+'</h3>':'')+
+ body='<small>'+ru('Владелец · Вы','Owner · You')+'</small>'+sharePanel()+(members.length?'<h3>'+ru('Участники','Members')+' · '+members.length+'</h3>':'')+
  (members.length?members.map((m,i)=>'<button class="person" data-member="'+i+'"><span>'+portrait(m.avatar)+'</span><span>'+escapeHTML(m.name)+'<small>'+scopeName(m.scope)+'</small></span><i>›</i></button>').join(''):'')
  }else if(invite&&connected){
  body='<h3>'+escapeHTML(label||title)+'</h3><p>'+scopeName(access.scope)+'</p><small>'+[ru('Чтение и добавление','View and add'),access.complete&&ru('Выполнение','Complete'),access.edit&&ru('Правка','Edit'),access.remove&&ru('Удаление','Delete')].filter(Boolean).join(' · ')+'</small>'
  }else body='<p>'+ru('Проверьте подключение или запросите новую ссылку.','Check the connection or request a new link.')+'</p>'
+ if(invite&&offer)body+=actionButton('takeOwnership',ru('Принять владение','Accept ownership'))
  modal(title,body)
+ if($('#takeOwnership'))$('#takeOwnership').onclick=async()=>{
+ if(!confirm(ru('Принять список? Прежний владелец потеряет доступ.','Accept this list? The previous owner loses access.')))return
+ try{await request('start');await request('acceptOwner');sessionStorage.removeItem(inviteKey);location.replace('/family?accepted#own')}
+ catch(e){alert(e.message==='409'?ru('У вас уже есть список или он изменился','You already own a list or it changed'):ru('Не удалось принять список','Transfer failed'))}
+ }
  if(!host)return
  $('#linkPolicy').insertAdjacentHTML('beforeend',actionButton('rotate',ru('Заменить ссылку','Replace link')))
  const url=location.origin+'/family#share='+shortKey(code)
@@ -369,7 +378,7 @@ function timeIcon(at){
  const path=at<Date.now()?'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0':at>=+date(2)?'M3 6h18v15H3zM3 10h18M7 3v5m10-5v5M8 15h4':at>=+date(1)?'M3 6h18v15H3zM3 10h18M7 3v5m10-5v5M8 15h8m-3-3 3 3-3 3':h<5||h>=21?'M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12Z':h<11||h>=17?'M2 18h20M6 18a6 6 0 1 1 12 0M3 11l2 2m14 0 2-2M12 2v7'+(h<11?'M9 5l3-3 3 3':'M9 6l3 3 3-3'):'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1'
  return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>'
 }
-const when=r=>dayLabel(r.at)+' · '+clock(r.at)+(r.range?'–'+clock(r.at+3600000):'')
+const when=r=>dayLabel(r.at)+' · '+clock(r.at)+(r.minutes||r.range?'–'+clock(r.at+(r.minutes||60)*60000):'')
 const norm=s=>s.trim().toLowerCase().replaceAll('ё','е').replace(/\s+/g,' ')
 const foods=[
  ['🥔','Картошка','Potatoes','картоф|картош|potato'],['🥛','Молоко','Milk','молок|milk'],['🍞','Хлеб','Bread','хлеб|батон|bread'],['🥚','Яйца','Eggs','яйц|egg'],['🧀','Сыр','Cheese','сыр|cheese'],['<svg width="28" height="26" viewBox="0 0 32 30"><path fill="#f5a49a" stroke="#bd6254" d="M3 22Q4 3 18 3C31 2 33 15 24 19L9 26Q2 29 3 22Z"/><path stroke="#ffe2cf" fill="none" stroke-width="2" d="M7 19Q10 6 21 7M11 21L22 15"/></svg>','Куриное филе','Chicken fillet','филе|грудк|fillet|breast'],['🐓','Целая курица','Whole chicken','куриц|курин|chicken'],['🍅','Помидоры','Tomatoes','томат|помид|tomato'],['🥒','Огурцы','Cucumbers','огур|cucumber'],['🥕','Морковь','Carrots','морков|carrot'],['🧅','Лук','Onion','лук|onion'],['🍏','Яблоки','Apples','яблок|apple'],['🍌','Бананы','Bananas','банан|banana'],['🧈','Масло','Butter','масл|butter'],['🥩','Мясо','Meat','мяс|говяд|свинин|beef|meat'],['🐟','Рыба','Fish','рыб|лосос|fish'],['☕','Кофе','Coffee','коф|coffee'],['🍵','Чай','Tea','чай|tea'],['💧','Вода','Water','вод[ау]|water'],['🍚','Рис','Rice','рис|rice'],['🧻','Бумага','Paper towels','бумаг|paper'],['🧼','Мыло','Soap','мыло|soap'],['🍝','Макароны','Pasta','макарон|паста|pasta'],['🍗','Куриные ножки','Chicken legs','голен|legs']]
@@ -530,6 +539,7 @@ function setSection(k,n){
  localMode.delete(k);assignedMode.delete(k)
  if(n===1)assignedMode.add(k)
  if(n===2)localMode.add(k)
+ if(filterKey)try{localStorage.setItem(filterKey,JSON.stringify(Object.fromEntries(kinds.map(key=>[key,modeOf(key)]))))}catch{}
 }
 function markFilter(){
  if(!family||!$('#mine'))return
@@ -596,7 +606,7 @@ function render(){
  $('#create').innerHTML=icon('bell')+ru('Напомнить','Remind');$('#buyNow').innerHTML=icon('bag')+ru('Покупки','Shopping');$('#back').textContent=ru('‹  На главную','‹  Back')
  product.placeholder=ru('Добавить покупку','Add an item');product.ariaLabel=product.placeholder
  $('.plus').innerHTML=icon('plus');$('.plus').ariaLabel=ru('Добавить','Add')
- $('#plan').innerHTML=planGlyph+ru('IE Спланировать','IE Plan')
+ $('#plan').innerHTML=planGlyph+ru('Ai Спланировать','Ai Plan')
  $('#plan').onclick=()=>openPlan()
  for(const kind of ['reminder','todo','good']){
  const shop=kind==='good',todo=kind==='todo',priv=family&&localMode.has(kind)
@@ -611,7 +621,7 @@ function render(){
  title.insertAdjacentHTML('beforeend','<button class="scopePick" data-private="'+priv+'" aria-label="'+kindTitle(kind)+' · '+scopeLabel(filter)+'">'+scopeGlyph(filter)+'</button>')
  title.lastChild.onclick=()=>scopeMenu(kind)
  }
- const row=r=>`<div class="row" data-id="${r.id}"><button data-check ${guest&&(!canFinish||r.done&&!access.edit)?'disabled':''} aria-label="${r.done?ru('Вернуть','Restore'):ru('Отметить','Complete')} ${escapeHTML(r.name)}">${r.done?'✓':'<i class="circle"></i>'}</button>${shop?'<span class="food">'+food(r.name)+'</span>':''}<button class="item" ${guest&&(!access.edit&&!access.remove||r.done)?'disabled':''}>${escapeHTML(r.name)}${shop||todo?(shop&&r.qty?'<small>'+escapeHTML(r.qty)+'</small>':''):'<small class="'+(!r.done&&r.at<Date.now()?'late':'')+'">'+timeIcon(r.at)+when(r)+'</small>'}${r.repeat?'<small>↻ '+repeatText(r.repeat)+'</small>':''}</button>${priv?'':peopleButtons(r,shop)}${guest&&!access.edit?'':r.done&&guest&&!canFinish?'':r.done?'<button class="again" aria-label="'+ru('Повторить','Repeat')+'"><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 4 9l5 5M4 9h10a5 5 0 0 1 0 10h-3"/></svg></button>':fire(r.priority,r.id,r.name)}</div>`
+ const row=r=>`<div class="row" data-id="${r.id}"><button data-check ${guest&&(!canFinish||r.done&&!access.edit)?'disabled':''} aria-label="${r.done?ru('Вернуть','Restore'):ru('Отметить','Complete')} ${escapeHTML(r.name)}">${r.done?'✓':'<i class="circle"></i>'}</button>${shop?'<span class="food">'+food(r.name)+'</span>':''}<button class="item" ${guest&&(!access.edit&&!access.remove||r.done)?'disabled':''}>${escapeHTML(r.name)}${shop||todo?(shop&&r.qty?'<small>'+escapeHTML(r.qty)+'</small>':''):'<small class="'+(!r.done&&r.at<Date.now()?'late':'')+'">'+timeIcon(r.at)+planTime(r)+'</small>'}${linkedLabel(r,source)?'<small>'+escapeHTML(linkedLabel(r,source))+'</small>':''}${r.repeat?'<small>↻ '+repeatText(r.repeat)+'</small>':''}</button>${priv?'':peopleButtons(r,shop)}${guest&&!access.edit?'':r.done&&guest&&!canFinish?'':r.done?'<button class="again" aria-label="'+ru('Повторить','Repeat')+'"><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 4 9l5 5M4 9h10a5 5 0 0 1 0 10h-3"/></svg></button>':fire(r.priority,r.id,r.name)}</div>`
  const empty=todo?ru('Задач нет','No tasks yet'):shop?ru('Список пуст','Your list is empty'):ru('Всё спокойно','All clear')
  if(shop&&!priv&&location.hash==='#frequent'){
  const all=frequencies()
@@ -661,7 +671,7 @@ function render(){
  const old=r.done;r.done=old?0:Date.now();if((shop||todo)&&r.done&&r.repeat)r.next=nextTime(r.done,r.repeat);commit()
  if(guest)return
  toast(old?ru('Возвращено','Restored'):shop?ru('Куплено','Bought'):ru('Готово','Done'),()=>{r.done=old;commit()})
- }else if(e.target.closest('button,.food')){if(priv||todo)reviewPlan([{...seed(kind),...r,private:priv}],r);else if(shop)buyModal(r);else edit(r)}
+ }else if(e.target.closest('button,.food')){if(priv||todo||r.event||r.minutes||r.parent)reviewPlan([{...seed(kind),...r,private:priv}],r);else if(shop)buyModal(r);else edit(r)}
  }
  }
  suggest()
@@ -1096,7 +1106,7 @@ function tick(){
 }
 function settings(){
  modal(ru('Настройки','Settings'),'<div class="preferences">'+
- '<button class="familyOption" id="familyOption">'+scopeGlyph(0)+'<span>'+ru('Участники и доступ','Members & access')+'</span><i>›</i></button>'+
+ '<button class="familyOption" id="familyOption">'+scopeGlyph(0)+'<span>'+(invite&&offer?ru('Принять владение','Accept ownership'):ru('Участники и доступ','Members & access'))+'</span><i>›</i></button>'+
  '<div class="prefGroup"><label><input type="checkbox" role="switch" id="alerts">'+ru('Напоминания','Reminders')+'</label>'+
  '<button class="wide" id="permission">'+ru('Разрешить уведомления','Enable notifications')+'</button><small id="status"></small>'+
  '<details><summary>'+ru('Сигнал','Alarm')+'<span id="soundName"></span></summary>'+

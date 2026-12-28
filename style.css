@@ -517,4 +517,18 @@ main>.intro button#plan{background:#20222b}
 [data-night] ::placeholder{color:#a2a5ad}
 [data-night] .alertSymbol{color:var(--accent)}
 [data-night] #notice{background:#363946;border:1px solid #535767}
+.familyBar[hidden],.voiceTools [hidden],.backup[hidden]{display:none!important}
+.voiceTools,.durationLine,.waves{display:flex;align-items:center;gap:10px}
+.voiceTools{justify-content:center;margin:8px 0 14px}
+.composer .voiceTools #dictate,#typePlan{position:static;margin:0;min-height:46px;border-radius:24px;padding:0 17px;display:flex;align-items:center;gap:8px}
+.voiceTools #dictate[aria-pressed=true]{background:#414cca;color:white}
+.waves{gap:3px}.waves i{background:currentColor;width:3px;height:18px;border-radius:5px;animation:listen .7s ease-in-out infinite alternate}
+.waves i:nth-child(even){animation-delay:-.55s}.waves i:first-child{height:11px}
+@keyframes listen{to{transform:scaleY(.32)}}
+@media(prefers-reduced-motion:reduce){.waves i{animation:none}}
+#thought.listening{min-height:90px;height:110px}
+.review .transcript{font-size:13px;margin:12px 0;overflow-wrap:anywhere}
+.review .transcript summary{font-weight:400;opacity:.72;cursor:pointer;padding:12px 0}
+.durationLine{justify-content:space-between;margin:10px 0}.durationLine label{display:flex;align-items:center;gap:6px}
+.durationLine input[type=checkbox]{width:20px;height:20px}.durationLine input[type=number]{width:72px}
 

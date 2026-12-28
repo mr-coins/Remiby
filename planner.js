@@ -58,6 +58,9 @@ function modelPlan(items){
  }
  if(!x||typeof x.name!=='string'||!x.name.trim()||!kinds.includes(x.kind))throw Error()
  const r=seed(x.kind)
+ r.week=x.week===true;r.event=x.kind==='reminder'&&x.event===true
+ r.minutes=Number.isInteger(x.minutes)&&x.minutes>0&&x.minutes<=720?x.minutes:0
+ if(typeof x.group==='string'&&x.group.trim())r.group=x.group.trim().slice(0,80)
  r.name=x.name.trim()
  if(x.personal===true&&family)r.private=true
  if(x.kind==='good')r.qty=String(x.qty||'').slice(0,60)
@@ -81,22 +84,11 @@ function openPlan(value=''){
  const field=$('#thought'),mic=$('#dictate'),go=$('#analyze'),info=$('#planStatus'),offline=$('#offlinePlan')
  $('#aiInfo').onclick=e=>{const info=$('.privacy');info.hidden=!info.hidden;e.currentTarget.setAttribute('aria-expanded',!info.hidden)}
  field.value=value
- let rec,active=false
- const toggle=()=>{go.disabled=offline.disabled=!field.value.trim()||active}
+ const toggle=()=>{go.disabled=offline.disabled=!field.value.trim()||field.readOnly}
  field.oninput=toggle;toggle()
- const Speech=window.SpeechRecognition||window.webkitSpeechRecognition
- if(!Speech){mic.hidden=true;info.textContent=ru('Используйте микрофон клавиатуры.','Use keyboard dictation.')}
- mic.onclick=()=>{
- if(active){rec.stop();return}
- const prefix=field.value.trim()
- rec=new Speech();rec.lang=locale();rec.continuous=true;rec.interimResults=true
- rec.onresult=e=>{field.value=[prefix,...Array.from(e.results,x=>x[0].transcript.trim())].filter(Boolean).join(' ');field.scrollTop=field.scrollHeight;toggle()}
- rec.onend=()=>{active=false;field.readOnly=false;mic.removeAttribute('aria-pressed');mic.innerHTML=voiceGlyph+ru('Продолжить','Continue');toggle()}
- rec.onerror=e=>{info.textContent=ru('Проверьте микрофон.','Check microphone permission.')}
- try{rec.start();active=true;field.readOnly=true;toggle();mic.setAttribute('aria-pressed','true');mic.textContent=ru('■ Завершить','■ Stop')}catch{rec.onend()}
- }
  const abort=new AbortController()
- dialog.addEventListener('close',()=>{abort.abort();if(active)rec.stop()},{once:true})
+ dialog.addEventListener('close',()=>abort.abort(),{once:true})
+ bindVoice(field,mic,info,toggle,abort.signal)
  const process=async ai=>{
  const text=field.value.trim()
  if(!text)return
@@ -109,9 +101,9 @@ function openPlan(value=''){
  items=reconcilePlan((await response.json()).items,text)
  }catch{local=true}
  if(!field.isConnected||!dialog.open||abort.signal.aborted)return
- if(local)items=localPlan(text)
+ if(local)items=localPlan(cleanSpeech(text))
  if(!items.length)items=[{...seed('todo'),name:text}]
- items=prepareDraft(items,text)
+ items=prepareDraft(enrichPlan(items,text),text)
  reviewPlan(items,null,text,ai&&local)
  }
  go.onclick=()=>process(true);offline.onclick=()=>process(false)
@@ -123,7 +115,10 @@ function reviewPlan(rows,existing=null,raw='',fallback=false){
  modal(editOnly?ru('Изменить','Edit'):ru('Ваш план','Your plan'),'<div class="review">'+(fallback?'<p class="planHint">'+ru('Разобрано на устройстве','Processed locally')+'</p>':'')+(raw?'<details><summary>'+ru('Исходный текст','Original text')+'</summary><p>'+esc(raw)+'</p><button id="rewrite">'+ru('Изменить текст','Edit text')+'</button></details>':'')+'<div id="drafts"></div>'+(!editOnly?'<button id="oneMore" class="plain">＋ '+ru('Ещё запись','Add item')+'</button>':'')+'</div><div class="planFoot"><small role="alert" id="issue"></small><button class="primary wide" id="keep"></button></div>')
  let expanded=raw?null:rows[0]
  const host=$('#drafts'),save=$('#keep'),warn=$('#issue')
- if(raw)$('#rewrite').onclick=()=>openPlan(raw)
+ if(raw){
+ const details=$('.review details');details.className='transcript';$('.review').append(details)
+ $('#rewrite').onclick=()=>openPlan(raw)
+ }
  function draw(){
  host.innerHTML=''
  rows.forEach((r,i)=>{
@@ -136,7 +131,7 @@ function reviewPlan(rows,existing=null,raw='',fallback=false){
  const kind=isNote?'todo':c?.kind||r.kind
  const title=isNote?r.q:r.change?.newName||item.name||r.q||ru('Запись','Item')
  const at=r.change?.at||item.at
- const info=[isNote?kindTitle('todo'):r.op?actionLabel(r.op):kindTitle(kind),kind==='reminder'&&at?when({at}):'',r.change?.qty||item.qty,item.repeat&&repeatText(item.repeat),family&&((c?c.private:r.private)?ru('Моё','Private'):ru('Общее','Shared')),item.assignee&&person(item.assignee).name].filter(Boolean).join(' · ')
+ const info=[isNote?kindTitle('todo'):r.op?actionLabel(r.op):item.event?ru('Событие','Event'):kindTitle(kind),kind==='reminder'&&at?(item.minutes||item.week?'≈ ':'')+planTime({...item,at}):'',item.parent&&rows.find(v=>v.uid===item.parent&&!v.skip&&v.private===item.private)?.name,r.change?.qty||item.qty,item.repeat&&repeatText(item.repeat),family&&((c?c.private:r.private)?ru('Моё','Private'):ru('Общее','Shared')),item.assignee&&person(item.assignee).name].filter(Boolean).join(' · ')
  slot.innerHTML='<div class="brief"><button class="pick" aria-label="'+esc(title)+'" aria-pressed="'+!r.skip+'">✓</button><button class="inspect" aria-expanded="'+(expanded===r)+'">'+(kind==='good'?icon('bag'):kind==='reminder'?icon('bell'):todoGlyph)+'<span>'+esc(title)+'<small>'+esc(info)+'</small></span><i>›</i></button></div>'
  slot.querySelector('.pick').onclick=()=>{r.skip=!r.skip;draw()}
  slot.querySelector('.inspect').onclick=()=>{expanded=expanded===r?null:r;draw()}
@@ -163,6 +158,28 @@ function reviewPlan(rows,existing=null,raw='',fallback=false){
  select('repeat',ru('Повтор','Repeat'),choice('',ru('Один раз','Once'),r.repeat?.unit||'')+units.map((u,n)=>choice(u,[ru('Дни','Days'),ru('Недели','Weeks'),ru('Месяцы','Months'),ru('Годы','Years')][n],r.repeat?.unit)).join(''))+
  (r.repeat?'<label>'+ru('Раз в ','Every ')+'<input type="number" data-p="n" min="1" max="999" value="'+r.repeat.n+'"> '+unitNames()[units.indexOf(r.repeat.unit)]+'</label>':'')+
  (canAssign?select('assignee',ru('Ответственный','Assignee'),choice('',ru('Без назначения','Unassigned'),r.assignee)+[{id:'owner'},...eligible(good)].map(m=>choice(m.id,person(m.id).name,r.assignee)).join('')):'')+'</div>'
+ if(existing?.event){
+ const children=(r.private?personal:db).goods.filter(g=>g.parent===existing.id)
+ for(const child of children){
+ const b=document.createElement('button');b.type='button';b.className='plain';b.textContent=(child.done?'✓ ':'↳ ')+child.name
+ b.disabled=!!invite&&!r.private&&!access.edit
+ b.onclick=()=>reviewPlan([{...seed('good'),...child,private:r.private}],child);card.append(b)
+ }
+ }
+ if(timed)card.insertAdjacentHTML('beforeend','<div class="durationLine"><label><input type="checkbox" data-event '+(r.event?'checked':'')+'> '+ru('Событие','Event')+'</label><label>'+ru('Минут','Minutes')+' <input type="number" min="0" max="720" data-minutes value="'+(r.minutes||0)+'"></label></div>')
+ if(timed){
+ card.querySelector('[data-event]').onchange=e=>r.event=e.target.checked
+ card.querySelector('[data-minutes]').oninput=e=>r.minutes=Math.max(0,Math.min(720,Math.round(+e.target.value)))
+ }
+ if(good){
+ const events=[...rows.filter(v=>v.event&&v.uid&&v.private===r.private&&!v.skip),...(r.private?personal:db).tasks.filter(v=>v.event&&!v.done)]
+ if(events.length){
+ const selectEvent=document.createElement('select');selectEvent.ariaLabel=ru('Событие','Event')
+ selectEvent.add(new Option(ru('Без события','No event'),''))
+ for(const v of events)selectEvent.add(new Option(v.name,v.uid||v.id))
+ selectEvent.value=r.parent||'';selectEvent.onchange=()=>r.parent=selectEvent.value;card.append(selectEvent)
+ }
+ }
  slot.append(card)
  for(const el of card.querySelectorAll('[data-p]')){
  const key=el.dataset.p
@@ -170,7 +187,7 @@ function reviewPlan(rows,existing=null,raw='',fallback=false){
  if(key==='name'||key==='qty')el.value=r[key]||''
  el.oninput=()=>{
  warn.textContent=''
- if(key==='at')r.at=Date.parse(el.value)
+ if(key==='at'){r.at=Date.parse(el.value);r.week=false}
  else if(key==='n')r.repeat.n=Number(el.value)
  else if(key==='priority')r.priority=Number(el.value)
  else if(key==='repeat'){r.repeat=el.value?{unit:el.value,n:r.repeat?.n||1}:null;draw()}
@@ -219,8 +236,10 @@ function reviewPlan(rows,existing=null,raw='',fallback=false){
  if(timed&&!(r.at>Date.now())){if(!raw)return bad(ru('Выберите будущее время','Choose a future time'));note(r.q||[(r.name||raw),r.qty].filter(Boolean).join(' '));continue}
  if(r.repeat&&(!Number.isInteger(r.repeat.n)||r.repeat.n<1||r.repeat.n>999)){if(!raw)return bad(ru('Проверьте период','Check interval'));note(r.q||[(r.name||raw),r.qty].filter(Boolean).join(' '));continue}
  if(target===db&&!allowedKind(r.kind)){if(!raw)return bad(ru('Нет доступа','No access'));note(r.q||[(r.name||raw),r.qty].filter(Boolean).join(' '));continue}
- const entry={id:existing?.id||crypto.randomUUID(),name:r.name.trim(),priority:r.priority,repeat:r.repeat,done:0,assignee:r.assignee||''}
+ const entry={id:existing?.id||r.uid||crypto.randomUUID(),name:r.name.trim(),priority:r.priority,repeat:r.repeat,done:0,assignee:r.assignee||''}
  if(existing?.author)entry.author=existing.author
+ if(timed){if(r.event)entry.event=true;if(r.event&&r.week)entry.week=true;if(r.minutes)entry.minutes=r.minutes}
+ if(good&&r.parent&&(target.tasks.some(t=>t.id===r.parent&&t.event)||rows.some(t=>t.uid===r.parent&&t.event&&!t.skip&&t.private===r.private)))entry.parent=r.parent
  if(good)Object.assign(entry,{qty:r.qty.trim(),added:existing?.added||Date.now()-i,used:existing?.used||1})
  else Object.assign(entry,{at:timed?r.at:0,...(!timed?{todo:true}:{}),fired:false})
  const same=x=>x!==existing&&!x.done&&norm(x.name)===norm(entry.name)&&x.at===entry.at
@@ -280,7 +299,7 @@ function matchOperation(op,q,x={}){
 }
 function detectOp(s){
  const name=s.trim()
- if(/(?:не (?:нужн[аоы]?|надо|покупай)|отмен[иа]|убер[иём]|удали|вычеркни|remove |cancel |delete )/i.test(name))return matchOperation('remove',name)
+ if(/(?:^|[\s,])(?:не (?:нужн[аоы]?|надо|покупай)|отмен[иа]|убер[иём]|удали|вычеркни|remove |cancel |delete )/i.test(name))return matchOperation('remove',name)
  if(!/(?:деньги|грив|рубл|доллар|евро|долг|\d)/i.test(name)&&/(?:верни |восстанови |снова добавь |restore |reopen )/i.test(name))return matchOperation('restore',name)
  if(/(?:перенеси|переставь|сдвинь|отложи|измени|поменяй|вместо|reschedule|move |change )/i.test(name)){
  const t=parseTime(name.replace(/на (\d{1,2}[:.]\d\d)/,'в $1'))
@@ -352,12 +371,12 @@ function applyChange(row,c){
  return entry
 }
 function alignItems(items,text){
- const hints=localPlan(text)
+ const hints=localPlan(cleanSpeech(text))
  const buys=hints.filter(h=>h.kind==='good')
  const overlap=(a,b)=>terms(a).some(w=>terms(b).some(t=>w===t||w.length>=4&&t.length>=4&&w.slice(0,4)===t.slice(0,4)))
  return items.map(item=>{
  if(!item||typeof item!=='object')throw Error()
- const x={...item}
+ const x={...item};if(x.kind==='event'){x.kind='reminder';x.event=true}
  if(['done','edit','remove','restore'].includes(x.kind))x.op=x.kind
  if(x.op&&x.op!=='create'&&x.op!=='add')return x
  if(typeof x.name!=='string')throw Error()
@@ -382,7 +401,7 @@ function alignItems(items,text){
 function reconcilePlan(items,text){
  const result=modelPlan(alignItems(items,text))
  const matches=(left,right)=>terms(left).some(w=>w.length>1&&terms(right).some(t=>w===t||w.length>=4&&t.length>=4&&w.slice(0,4)===t.slice(0,4)))
- const ops=localPlan(text).filter(r=>r.op)
+ const ops=localPlan(cleanSpeech(text)).filter(r=>r.op&&(r.q||"").length<110)
  const used=new Set()
  for(const hint of ops){
  const match=result.find(r=>r.op===hint.op&&!used.has(r)&&matches(hint.q,r.q))
@@ -426,4 +445,172 @@ function prepareDraft(items,text){
  }
  if(payment&&!out.some(r=>r.name===payment))out.push({...seed('todo'),name:payment})
  return out.length?out:[{...seed('todo'),name:text}]
+}
+function bindVoice(field,mic,info,toggle,signal){
+ const Speech=window.SpeechRecognition||window.webkitSpeechRecognition
+ const recorder=!!(window.MediaRecorder&&navigator.mediaDevices?.getUserMedia)
+ const write=document.createElement('button')
+ write.id='typePlan';write.textContent=ru('Написать','Type')
+ mic.after(write)
+ const voice=document.createElement('div')
+ voice.className='voiceTools';field.before(voice);voice.append(mic,write)
+ const backup=document.createElement('button')
+ backup.className='plain backup';backup.textContent=ru('Диктовка через Whisper','Dictate via Whisper')
+ backup.hidden=!recorder
+ $('#aiInfo').closest('.planExtras').after(backup)
+ let session=null,timeout,serial=0,media
+ const release=()=>{media?.getTracks().forEach(t=>t.stop());media=null}
+ function end(focus=false){
+ serial++;clearTimeout(timeout)
+ const old=session;session=null
+ try{old?.abort?old.abort():old?.stop()}catch{}
+ release();field.readOnly=false;field.classList.remove('listening')
+ mic.removeAttribute('aria-pressed');mic.innerHTML=voiceGlyph+ru('Говорить','Dictate')
+ mic.hidden=!Speech;write.hidden=true;backup.hidden=!recorder;info.textContent=''
+ toggle();if(focus&&field.isConnected&&dialog.open)field.focus()
+ }
+ function start(){
+ field.readOnly=true;field.classList.add('listening')
+ mic.hidden=false;mic.setAttribute('aria-pressed','true')
+ mic.innerHTML='<span class="waves" aria-hidden="true"><i></i><i></i><i></i><i></i></span>'+ru('Завершить','Finish')
+ write.hidden=false;backup.hidden=true;info.textContent='';toggle()
+ }
+ function listen(){
+ if(!Speech){end();return}
+ const n=++serial,prefix=field.value.trim()
+ try{
+ const r=session=new Speech()
+ r.lang=locale();r.continuous=true;r.interimResults=true
+ r.onstart=()=>{if(n!==serial)return;info.textContent=ru('Слушаю…','Listening…');timeout=setTimeout(()=>{if(n===serial)end()},7500)}
+ r.onspeechstart=()=>{if(n===serial)clearTimeout(timeout)}
+ r.onresult=e=>{
+ if(n!==serial)return
+ clearTimeout(timeout)
+ field.value=[prefix,...Array.from(e.results,x=>x[0].transcript.trim())].filter(Boolean).join(' ')
+ field.scrollTop=field.scrollHeight;toggle()
+ timeout=setTimeout(()=>{if(n===serial)r.stop()},9000)
+ }
+ r.onend=()=>{if(n===serial)end()}
+ r.onerror=e=>{if(n!==serial)return;end();if(!['no-speech','aborted'].includes(e.error))info.textContent=ru('Диктовка недоступна','Dictation unavailable')}
+ r.start();start()
+ }catch{end()}
+ }
+ write.onclick=()=>end(true)
+ mic.onclick=()=>{if(!session)listen();else{try{session.stop()}catch{end()}}}
+ backup.onclick=async()=>{
+ if(!confirm(ru('Передать запись Cloudflare Whisper для расшифровки?','Send audio to Cloudflare Whisper for transcription?')))return
+ const n=++serial
+ try{
+ const stream=await navigator.mediaDevices.getUserMedia({audio:true})
+ if(n!==serial){stream.getTracks().forEach(t=>t.stop());return}
+ media=stream
+ const rec=session=new MediaRecorder(stream,{audioBitsPerSecond:48000}),parts=[]
+ rec.ondataavailable=e=>{if(e.data.size)parts.push(e.data)}
+ rec.onerror=()=>{if(n===serial)end()}
+ rec.onstop=async()=>{
+ if(n!==serial)return
+ clearTimeout(timeout);release();session=null;mic.hidden=true
+ info.textContent=ru('Расшифровываю…','Transcribing…')
+ try{
+ const data=new Blob(parts,{type:rec.mimeType})
+ if(!data.size||data.size>4000000)throw Error()
+ const audio=await new Promise((res,rej)=>{const reader=new FileReader();reader.onload=()=>res(reader.result.split(',')[1]);reader.onerror=rej;reader.readAsDataURL(data)})
+ const response=await fetch(familyOrigin+'/plan',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({audio,lang:en?'en':'ru'}),signal:AbortSignal.any([signal,AbortSignal.timeout(45000)])})
+ const result=await response.json()
+ if(n!==serial)return
+ if(!response.ok||!result.text)throw Error()
+ field.value=[field.value.trim(),result.text].filter(Boolean).join(' ');end()
+ }catch{if(n===serial){end();info.textContent=ru('Не удалось распознать речь','Could not transcribe')}}
+ }
+ rec.start();start();info.textContent=ru('Whisper · до 3 минут','Whisper · up to 3 min')
+ timeout=setTimeout(()=>{if(n===serial)rec.stop()},180000)
+ }catch{if(n===serial){end();info.textContent=ru('Проверьте микрофон','Check microphone')}}
+ }
+ signal.addEventListener('abort',()=>end(),{once:true})
+ if(!field.value&&Speech)listen();else end()
+}
+function cleanSpeech(s){
+ return s.replace(/(^|\s)(?:э+(?:-э+)*|эм+|мм+|так|пожалуй|кстати|где-то|ну вот|ну)(?=[\s,.]|$)/gi,' ')
+ .replace(/\s+(?:далее|после этого|а затем|потом|затем|поэтому)\s+/gi,'; ')
+ .replace(/(?:^|[;.!?]\s*|\s+и\s+)(?:я\s+)?(?:хочу|хочется|мне нужно|надо будет|мне надо)\s+/gi,m=>m.trimStart()===m&&!/^[;.!?]/.test(m)?'':'; ')
+ .replace(/\s+/g,' ').trim().replace(/^;\s*/,'')
+}
+function enrichPlan(input,raw){
+ const s=cleanSpeech(raw),groups=s.split(/\s*;\s*|[.!?]\s+/).filter(Boolean)
+ const rows=input.filter(r=>!(r.op==="remove"&&/мне надо/i.test(r.q)&&!detectOp(r.q)))
+ for(const r of rows){
+ if(r.event)r.uid=crypto.randomUUID()
+ if(!r.op&&r.kind==='reminder'&&!r.minutes&&/уборк|пылесос|мыть пол|clean house/i.test(r.name))r.minutes=60
+ }
+ for(const g of rows.filter(r=>r.kind==='good'&&r.group)){
+ g.parent=rows.find(r=>r.event&&r.group===g.group)?.uid
+ }
+ function replaceGroup(re,record){
+ const indices=[]
+ rows.forEach((x,i)=>{if(!x.op&&re.test(norm(x.name)))indices.push(i)})
+ const originals=indices.map(i=>rows[i])
+ if(originals.some(x=>x.private)){record.private=true;record.assignee=''}
+ if(originals.length){
+ record.repeat=originals.find(x=>x.repeat)?.repeat||record.repeat
+ record.priority=Math.max(record.priority,...originals.map(x=>x.priority||0))
+ if(!record.private&&!record.assignee&&originals.length===1)record.assignee=originals[0].assignee
+ }
+ for(const i of indices.slice().reverse())rows.splice(i,1)
+ rows.splice(indices[0]??rows.length,0,record)
+ }
+ const chores=[[/пылесос/i,'Пропылесосить'],[/(?:вытер|прот[её]р).*пыль/i,'вытереть пыль'],[/(?:по|вы)?мыть пол/i,'помыть пол'],[/помыть окна/i,'помыть окна']]
+ const tidy=groups.find(g=>chores.filter(([re])=>re.test(g)).length>1&&!/(?:вечером|завтра).*(?:послезавтра|вечером)|утром.*вечером/i.test(g))
+ let end=0
+ if(tidy&&!/(?:^|\s)не (?:надо|нужно|хочу|пылесос)/i.test(tidy)){
+ const t=parseTime(tidy.replace(/начну с утра/i,'утром'))
+ const kind=t?'reminder':'todo',at=t?.at||0
+ const duration=Number(tidy.match(/(\d+)\s*мин/i)?.[1])||Number(tidy.match(/(\d+)\s*час/i)?.[1])*60||60
+ const actions=chores.filter(([re])=>re.test(tidy)).sort(([a],[b])=>tidy.search(a)-tidy.search(b))
+ const names=actions.map(([,name])=>name.toLowerCase()),last=names.pop(),first=names.join(', ')
+ replaceGroup({test:n=>actions.some(([re])=>re.test(n))&&!/(вечером|послезавтра)/i.test(n.replace(tidy,''))},{...seed(kind),kind,name:first[0].toUpperCase()+first.slice(1)+' и '+last,at,minutes:Math.min(duration,720),priority:/срочно/i.test(tidy)?1:0})
+ end=at?at+duration*60000:0
+ }
+ for(const g of groups){
+ const ask=g.match(/(?:попросить\s+)?(маму|папу|сына|дочь|бабушку|дедушку|маме|папе)\s+(?:попросить\s+)?купить\s+([^;,.!?]+)/i)
+ if(ask&&!/(?:^|\s)не (?:надо|просить|покупать)/i.test(g)){
+ const role=({маму:3,маме:3,папу:4,папе:4,сына:2,дочь:1,бабушку:5,дедушку:6})[norm(ask[1])]
+ if(/\sи\s/i.test(ask[2]))continue
+ const good=quantityOf(ask[2].trim()),name=good.name.replace(/^семечек$/i,'Семечки')
+ const candidates=family&&!invite&&!localMode.has('good')?eligible(true).filter(m=>m.avatar===role||norm(m.name)===norm(faceNames()[role])):[]
+ const m=candidates.length===1?candidates[0]:null
+ const key=norm(name).slice(0,5)
+ const match={test:v=>v.includes(key)||v.includes(norm(ask[1]))&&v.includes('купить')}
+ replaceGroup(match,{...seed('good'),name:m?name:name+' · '+faceNames()[role],qty:good.qty,assignee:m?.id||''})
+ }
+ if(end&&/перенос|перенести/i.test(g)&&/проект/i.test(g)&&!/отмен|(?:^|\s)не надо|не нужно/i.test(g)){
+ const when=parseTime(g)?.at||end
+ const title=g.replace(/^(?:надо будет |мне надо |нужно |хочу )*/i,'').replace(/^(?:заняться )?переносом/i,'Перенести').replace(/моего игрового проекта/i,'игровой проект').replace(/онлайн мощностях/i,'облачные мощности')
+ const k=when?'reminder':'todo'
+ replaceGroup(/проект/,{...seed(k),name:title,at:when||0,minutes:when?60:0})
+ }
+ }
+ const barbecue=/шашлык/i.test(s)&&/следующ\p{L}* недел/iu.test(s)&&!/отмен|(?:^|\s)не хочу|(?:^|\s)не надо/i.test(s)
+ if(barbecue&&!/(понедельник|вторник|среду|четверг|пятниц|суббот|воскресень|\d{1,2}:\d{2})/i.test(groups.find(g=>/шашлык/i.test(g))||"")){
+ const t=date(7-(new Date().getDay()+6)%7,10),id=crypto.randomUUID()
+ const precise=rows.find(r=>r.event&&/шашлык/i.test(r.name)&&r.at>=+t&&r.at<+t+7*86400000)
+ const vague=!/(понедельник|вторник|среду|четверг|пятниц|суббот|воскресень|\d{1,2}:\d{2})/i.test(groups.find(g=>/шашлык/i.test(g))||'')
+ const ev={...seed('reminder'),name:'Шашлыки',at:vague?+t:precise?.at||+t,event:true,week:vague,uid:id}
+ for(const r of rows)if(r.parent&&rows.some(e=>e.uid===r.parent&&/шашлык/i.test(e.name)))r.parent=id
+ replaceGroup(/шашлык/,ev)
+ if(/оше[ей]к|ошеек|свин[а-я]+ ше[яюи]/i.test(s)){
+ const old=rows.find(r=>/оше[ей]к|свин.*ше[яюи]/i.test(r.name))
+ replaceGroup(/оше[ей]к|свин.*ше[яюи]/,{...seed('good'),name:'Свиной ошеек',qty:old?.qty||'',parent:id})
+ }
+ }
+ return rows.filter(r=>r.op||!/^([ио]|надо|надо будет|далее|начну с утра|хочу)$/i.test(r.name.trim()))
+}
+function planTime(item){
+ return item.week?ru('Неделя с ','Week of ')+fmt(item.at,{day:'numeric',month:'short'}) +ru(' · напомнить в ',' · alert at ')+clock(item.at):when(item)
+}
+function linkedLabel(r,source){
+ const parent=r.parent&&source.tasks.find(x=>x.id===r.parent)
+ if(parent)return '↳ '+parent.name
+ if(!r.event)return ''
+ const children=source.goods.filter(x=>x.parent===r.id)
+ return ru('Событие','Event')+(children.length?' · '+children.map(x=>(x.done?'✓ ':'')+x.name).join(', '):'')
 }
