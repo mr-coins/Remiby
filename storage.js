@@ -157,8 +157,14 @@ async function googleAccess(){
    return
  }
  let state
- try{state=await request('accountStatus')}catch{return}
- if(!root.isConnected || !state.client)return
+ root.setAttribute('aria-busy','true')
+ try{state=await request('accountStatus')}catch{state=null}
+ if(!root.isConnected)return
+ root.removeAttribute('aria-busy')
+ if(!state?.client){
+   root.innerHTML='<details class="googleInfo"><summary>'+ru('Регистрация через Google','Sign up with Google')+'<span>'+ru(state?'Скоро':'Нет сети',state?'Soon':'Offline')+'</span></summary><small>'+ru('После входа можно будет подключить Google Диск для резервных копий.','After signing in, you can connect Google Drive for backups.')+'</small></details>'
+   return
+ }
  const warn=document.createElement('small')
  warn.setAttribute('role','alert')
  root.append(warn)
@@ -183,7 +189,7 @@ async function googleAccess(){
          else error()
        }
      }})
-     id.renderButton(slot,{type:'standard',theme:document.documentElement.hasAttribute('data-night')?'filled_black':'outline',size:'large',shape:'pill',text:'continue_with',locale:en?'en':'ru',width:Math.min(360,Math.floor(root.getBoundingClientRect().width))})
+     id.renderButton(slot,{type:'standard',theme:document.documentElement.hasAttribute('data-night')?'filled_black':'outline',size:'large',shape:'pill',text:'signup_with',locale:en?'en':'ru',width:Math.min(360,Math.floor(root.getBoundingClientRect().width))})
    }catch{error()}
    return
  }
