@@ -257,6 +257,10 @@ function openPlan(value = '') {
         items = await planDraft(text, abort.signal)
       } catch (error) {
         if (!field.isConnected || abort.signal.aborted) return
+        if (error.status === 401) {
+          abort.abort()
+          return beginPlan(text)
+        }
         offline.hidden = false
         info.textContent =
           error.status === 429
@@ -323,15 +327,30 @@ function reviewPlan(rows, existing = null, raw = '') {
   }
   function draw() {
     host.innerHTML = ''
+    const groups = new Map()
     rows.forEach((r, i) => {
       const slot = document.createElement('div')
       slot.className = 'reviewItem'
+      slot.dataset.row = i
       host.append(slot)
       if (raw) {
         const c = r.op ? r.choices[r.selected] : null
         const item = c?.item || r
         const isNote = r.op && (!c || !permittedChange(c, r.op))
         const kind = isNote ? 'todo' : c?.kind || r.kind
+        const shopping = kind === 'good'
+        if (!groups.has(shopping)) {
+          const section = document.createElement('section')
+          section.className = 'planGroup'
+          section.innerHTML =
+            '<h3>' +
+            icon(shopping ? 'bag' : 'bell') +
+            (shopping ? ru('Покупки', 'Shopping') : ru('Напоминания', 'Reminders')) +
+            '</h3>'
+          groups.set(shopping, section)
+          host.append(section)
+        }
+        groups.get(shopping).append(slot)
         const title = isNote ? r.q : r.change?.newName || item.name || r.q || ru('Запись', 'Item')
         const at = r.change?.at || item.at
         const info = [
@@ -341,7 +360,9 @@ function reviewPlan(rows, existing = null, raw = '') {
               ? actionLabel(r.op)
               : item.event
                 ? ru('Событие', 'Event')
-                : kindTitle(kind),
+                : kind === 'todo'
+                  ? kindTitle(kind)
+                  : '',
           kind === 'reminder' && at
             ? (item.minutes || item.week ? '≈ ' : '') + planTime({ ...item, at })
             : '',
@@ -361,15 +382,14 @@ function reviewPlan(rows, existing = null, raw = '') {
           esc(title) +
           '" aria-pressed="' +
           !r.skip +
-          '">✓</button><button class="inspect" aria-expanded="' +
+          '"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m7.5 12 3 3 6-6"/></svg></button><button class="inspect" aria-expanded="' +
           (expanded === r) +
           '">' +
-          (kind === 'good' ? icon('bag') : kind === 'reminder' ? icon('bell') : todoGlyph) +
           '<span>' +
           esc(title) +
           '<small>' +
           esc(info) +
-          '</small></span><i>›</i></button></div>'
+          '</small></span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></div>'
         slot.querySelector('.pick').onclick = () => {
           r.skip = !r.skip
           draw()
@@ -605,7 +625,7 @@ function reviewPlan(rows, existing = null, raw = '') {
       expanded = seed('todo')
       rows.push(expanded)
       draw()
-      host.lastChild.scrollIntoView({ block: 'nearest' })
+      host.querySelector('[data-row="' + (rows.length - 1) + '"]').scrollIntoView({ block: 'nearest' })
     }
   save.onclick = () => {
     const pending = [],
@@ -628,7 +648,7 @@ function reviewPlan(rows, existing = null, raw = '') {
       if (r.skip) continue
       const bad = (message) => {
         warn.textContent = i + 1 + ' · ' + message
-        host.children[i].scrollIntoView({ block: 'nearest' })
+        host.querySelector('[data-row="' + i + '"]').scrollIntoView({ block: 'nearest' })
       }
       if (r.op) {
         const c = r.choices[r.selected]

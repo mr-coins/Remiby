@@ -780,7 +780,7 @@ function render() {
   const query = norm(findField.value)
   $('#today').textContent = $('#today').textContent.replace(/ г\.$/, '')
   $('#plan').innerHTML = planGlyph + ru('AI план', 'AI plan')
-  $('#plan').onclick = () => openPlan()
+  $('#plan').onclick = () => beginPlan()
   for (const kind of sections) {
     const shop = kind === 'good',
       priv = family && localMode.has(kind)
@@ -2213,7 +2213,6 @@ function settings() {
     )
     if ($('#logout'))
       $('#logout').onclick = async () => {
-        sessionStorage.removeItem(personalAI)
         await request('logout')
         localStorage.removeItem('remiby.home')
         localStorage.removeItem('remiby.shared')
@@ -2247,6 +2246,7 @@ function settings() {
     soundName()
     commit()
   }
+  showPlanSignOut()
   $('#familyOption').onclick = () => (family ? familyMenu() : personalFamily())
   $('#alerts').checked = !db.muted
   $('#alerts').onchange = e => {

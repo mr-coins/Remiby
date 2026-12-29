@@ -7,8 +7,7 @@ import {families as F} from './worker-schema'
 import {accounts as A,sessions as S,members as M,attempts as T} from './worker-schema'
 import {hash,compare,truncates} from 'bcryptjs'
 import {gt,sql} from 'drizzle-orm'
-import {createRemoteJWKSet,jwtVerify} from 'jose'
-const keys=createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs'))
+import {authSchema,aiSession,aiUser} from './ai-auth.js'
 const reply=(value:unknown,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'no-store'}})
 const uuid=()=>crypto.randomUUID()
 function clean(rows:any[],tasks:boolean){
@@ -25,6 +24,7 @@ function clean(rows:any[],tasks:boolean){
 async function POST(req:Request){
  if(req.headers.get('x-remiby')!=='1'||req.headers.get('sec-fetch-site')==='cross-site')return reply({},403)
  const b=await req.json() as any
+ if(b.op==='ai-session')return aiSession(req,env.DB,process.env.GOOGLE_CLIENT_ID,b)
  const db=getDb(),guest=typeof b.invite==='string'
  const token=req.headers.get('cookie')?.match(/(?:^|; *)__Host-remiby=([a-f0-9-]+)/)?.[1]||''
  const session=(id:string)=>Response.json({ok:true},{headers:{'Cache-Control':'no-store','Set-Cookie':'__Host-remiby='+id+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age='+(id?31536000:0)}})
@@ -51,21 +51,12 @@ async function POST(req:Request){
  return reply({key})
  }
  if(b.op==='logout'){await db.delete(S).where(eq(S.token,token));return session('')}
- if(['login','register','google'].includes(b.op)){
+ if(['login','register'].includes(b.op)){
  const email=String(b.email||'').trim().toLowerCase(),pw=b.password
  const id=(req.headers.get('cf-connecting-ip')||email).slice(0,254)+'/'+Math.floor(Date.now()/600000)
  const [limit]=await db.insert(T).values({id,count:1}).onConflictDoUpdate({target:T.id,set:{count:sql`${T.count}+1`}}).returning()
  if(limit.count>15)return reply({},429)
  let owner:string
- if(b.op==='google'){
- const audience=process.env.GOOGLE_CLIENT_ID
- if(!audience)return reply({},503)
- try{
- const {payload}=await jwtVerify(b.credential,keys,{issuer:['accounts.google.com','https://accounts.google.com'],audience,algorithms:['RS256']})
- if(!payload.sub||!payload.email_verified)return reply({},401)
- owner='google:'+payload.sub
- }catch{return reply({},401)}
- }else{
  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)||email.length>254||typeof pw!=='string'||pw.length<12||truncates(pw))return reply({},400)
  if(b.op==='register'){
  owner=current?.startsWith('device:')&&!(await db.select().from(A).where(eq(A.owner,current))).length?current:uuid()
@@ -75,7 +66,6 @@ async function POST(req:Request){
  const [account]=await db.select().from(A).where(eq(A.email,email))
  if(!account||!await compare(pw,account.hash))return reply({},401)
  owner=account.owner
- }
  }
  const key=uuid()
  await db.insert(S).values({token:key,owner,expires:Date.now()+2592000000})
@@ -209,6 +199,7 @@ async function POST(req:Request){
  return reply({offer:guest?hand?.recipient===self:hand?.recipient||null,self,roster:roster.map(({id,name,avatar})=>({id,name,avatar})),registered,rights,members,code:guest?undefined:family.code,label:member?.name,finish:!guest||!!member.finish,rev:family.revision,data})
 }
 const schema=[
+ ...authSchema,
  "CREATE TABLE IF NOT EXISTS remiby_transfers(owner TEXT PRIMARY KEY,recipient TEXT NOT NULL,expires INTEGER NOT NULL)",
  "CREATE TABLE IF NOT EXISTS families(owner TEXT PRIMARY KEY,code TEXT UNIQUE NOT NULL,revision INTEGER NOT NULL DEFAULT 0,payload TEXT NOT NULL DEFAULT '{\"tasks\":[],\"goods\":[]}')",
  "CREATE TABLE IF NOT EXISTS accounts(email TEXT PRIMARY KEY,owner TEXT NOT NULL UNIQUE,hash TEXT NOT NULL)",
@@ -249,8 +240,10 @@ async function planRequest(req:Request,url:URL){
  if(!speech&&(typeof text!=='string'||!text.trim()||text.length>5000||typeof now!=='string'||!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(now)||!Number.isFinite(Date.parse(now))))return out({},400)
  ready??=env.DB.batch(schema.map(s=>env.DB.prepare(s))).catch((e:Error)=>{ready=undefined;throw e})
  await ready
+ const uid=process.env.GOOGLE_CLIENT_ID?await aiUser(req,env.DB):null
+ if(process.env.GOOGLE_CLIENT_ID&&!uid)return out({},401)
  const bucket=Math.floor(Date.now()/600000)
- const address=req.headers.get('cf-connecting-ip')||'local'
+ const address=uid||req.headers.get('cf-connecting-ip')||'local'
  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(bucket+':'+address))
  const id='plan:'+bucket+':'+Array.from(new Uint8Array(hash).slice(0,12)).join('-')
  if(Math.random()<0.02)await env.DB.prepare("DELETE FROM attempts WHERE id >= 'plan:' AND id < ?").bind('plan:'+(bucket-2)+':').run()

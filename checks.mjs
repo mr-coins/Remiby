@@ -268,13 +268,80 @@ test('Anonymous planner uses server inference without keys or family data', asyn
 })
 
 test('Server rejects guessed quantities and advance alerts', async () => {
-  const {createPlan}=await import('./plan-service.js')
-  const env={AI:{run:async()=>({response:{items:[{kind:'good',name:'Вода',qty:'1 л'},{kind:'reminder',name:'Встреча',lead:15}]}})}}
-  const parse=async text=>(await createPlan(env,text,'2030-02-02T10:00')).items
-  const implicit=await parse('Купить воду и напомнить про встречу')
-  assert.equal(implicit[0].qty,undefined)
-  assert.equal(implicit[1].lead,undefined)
-  const explicit=await parse('Купить литр воды и напомнить за 15 минут до встречи')
-  assert.equal(explicit[0].qty,'1 л')
-  assert.equal(explicit[1].lead,15)
+  const { createPlan } = await import('./plan-service.js')
+  const env = {
+    AI: {
+      run: async () => ({
+        response: {
+          items: [
+            { kind: 'good', name: 'Вода', qty: '1 л' },
+            { kind: 'reminder', name: 'Встреча', lead: 15 }
+          ]
+        }
+      })
+    }
+  }
+  const parse = async (text) => (await createPlan(env, text, '2030-02-02T10:00')).items
+  const implicit = await parse('Купить воду и напомнить про встречу')
+  assert.equal(implicit[0].qty, undefined)
+  assert.equal(implicit[1].lead, undefined)
+  const explicit = await parse('Купить литр воды и напомнить за 15 минут до встречи')
+  assert.equal(explicit[0].qty, '1 л')
+  assert.equal(explicit[1].lead, 15)
+})
+
+test('AI identity stays stable across sessions and rejects invalid credentials', async () => {
+  const { DatabaseSync } = await import('node:sqlite')
+  const { SignJWT, generateKeyPair } = await import('jose')
+  const { authSchema, aiSession, aiUser } = await import('./ai-auth.js')
+  const sql = new DatabaseSync(':memory:')
+  authSchema.forEach((s) => sql.exec(s))
+  const db = {
+    prepare: (s) => ({
+      bind: (...args) => ({
+        run: () => sql.prepare(s).run(...args),
+        first: (key) => sql.prepare(s).get(...args)?.[key]
+      })
+    }),
+    batch: (statements) => statements.forEach((s) => s.run())
+  }
+  const { publicKey, privateKey } = await generateKeyPair('RS256')
+  const req = (cookie) => new Request('https://example.com/api', { headers: { cookie } })
+  const call = (cookie, action, credential) =>
+    aiSession(req(cookie), db, 'client', { action, credential }, publicKey)
+  const start = await call('', 'start')
+  const { nonce } = await start.json()
+  const challenge = start.headers.get('set-cookie').split(';')[0]
+  const sign = (n, a = 'client') =>
+    new SignJWT({ nonce: n })
+      .setProtectedHeader({ alg: 'RS256' })
+      .setSubject('123')
+      .setIssuer('https://accounts.google.com')
+      .setAudience(a)
+      .setIssuedAt()
+      .setExpirationTime('5m')
+      .sign(privateKey)
+  for (const invalid of [await sign('wrong'), await sign(nonce, 'other'), 'invalid'])
+    assert.equal((await call(challenge, 'login', invalid)).status, 401)
+  const session = async () => {
+    const s = await call('', 'start')
+    const login = await call(
+      s.headers.get('set-cookie').split(';')[0],
+      'login',
+      await sign((await s.json()).nonce)
+    )
+    assert.equal(login.status, 200)
+    return login.headers.getSetCookie()[0].split(';')[0]
+  }
+  const one = await session(),
+    two = await session()
+  const user = await aiUser(req(one), db)
+  assert.ok(user)
+  assert.equal(await aiUser(req(two), db), user)
+  await call(one, 'logout')
+  assert.ok(!(await aiUser(req(one), db)))
+  assert.equal(await aiUser(req(two), db), user)
+  sql.exec('UPDATE ai_sessions SET expires=0')
+  assert.ok(!(await aiUser(req(two), db)))
+  sql.close()
 })
