@@ -8,7 +8,7 @@ const foods = [
     '<svg width="28" height="26" viewBox="0 0 32 30"><path fill="#f5a49a" stroke="#bd6254" d="M3 22Q4 3 18 3C31 2 33 15 24 19L9 26Q2 29 3 22Z"/><path stroke="#ffe2cf" fill="none" stroke-width="2" d="M7 19Q10 6 21 7M11 21L22 15"/></svg>',
     'Куриное филе',
     'Chicken fillet',
-    'филе|грудк|fillet|breast'
+    'филе|філе|грудк|fillet|breast'
   ],
   ['🐓', 'Целая курица', 'Whole chicken', 'куриц|курин|chicken'],
   ['🍅', 'Помидоры', 'Tomatoes', 'томат|помид|tomato'],
@@ -88,7 +88,7 @@ const extraFoods = [
   ['🍫', 'Шоколад', 'Chocolate', 'шоколад|chocolate'],
   ['🍬', 'Конфеты', 'Candy', 'конфет|candy'],
   ['🍦', 'Мороженое', 'Ice cream', 'морожен|ice cream'],
-  ['🥤', 'Газировка', 'Soda', 'газиров|кола|лимонад|soda'],
+  ['🥤', 'Газировка', 'Soda', 'газиров|(?:^| )кола(?: |$)|лимонад|soda'],
   ['🧊', 'Лёд', 'Ice', 'лед$|^ice$'],
   ['🪥', 'Зубная паста', 'Toothpaste', 'зубн|tooth'],
   ['🧴', 'Гель для душа', 'Shower gel', 'гель для душа|shower gel'],
@@ -188,11 +188,102 @@ const goodsHints = [
   [10,'💐',/цвет[ыо]|букет|flowers?/],
   [10,'📚',/книг|учебник|books?/]
 ]
+// Match complete words, with longer product phrases winning over brand names.
+const productKey = value => norm(value).replace(/['’]/g,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim()
+const aliases = new Map()
+const suggestions = [{key:"куряче філе",name:"Куряче філе",brandMatch:true}]
+let phraseLength = 1
+for (const line of `3 💧 Минеральная вода/Mineral water/Поляна Квасова|Поляна Квасовая|Поляна Квасова 8|Моршинська|Моршинская|Миргородська|Миргородская|Карпатська Джерельна|Свалява|Лужанська|Боржоми|Боржомі|Borjomi|Perrier|San Pellegrino|Evian|Vittel|Volvic|Aqua Minerale|мінералка|минералка|газована вода|газированная вода|sparkling water
+3 🥤 Газировка/Soda/Coca-Cola|Кока-Кола|КокаКола|CocaCola|Coke|Pepsi|Пепси|Пепсі|Фанта|Fanta|Sprite|Спрайт|7Up|Schweppes|Швепс|Dr Pepper|Mirinda|Живчик|Mountain Dew|Лимонад|газована солодка вода
+3 🧃 Сок/Juice/Sandora|Сандора|Садочок|Rich juice|Наш Сік|Tropicana|сік
+3 ⚡ Энергетик/Energy drink/Red Bull|Ред Булл|Monster Energy|Burn Energy|Non Stop|Revo Energy
+3 ☕ Кофе/Coffee/Lavazza|Лавацца|Якобс|Jacobs|Nescafé|Nescafe|Нескафе|Кофе в зернах|кава|Nespresso|Illy|Dallmayr
+3 🍵 Чай/Tea/Lipton|Липтон|Greenfield|Ahmad Tea|Twinings|Basilur|матча
+3 🥣 Хлопья/Cereal/Nesquik хлопья|Kellogg's|Fitness хлопья|гранола|мюсли|вівсянка|овсянка
+3 🍫 Шоколад/Chocolate/Milka|Милка|Рошен|Roshen|Ritter Sport|Сникерс|Snickers|Twix|Mars|Bounty|KitKat|Kinder Bueno|Lindt|Корона шоколад
+3 🍪 Печенье/Cookies/Oreo|Орео|Белвита|Belvita|печиво|Tuc|крекер
+3 🍯 Шоколадная паста/Chocolate spread/Nutella|Нутелла|Нутела
+3 🍿 Чипсы/Chips/Lay's|Lays|Лейс|Pringles|Принглс|Doritos|Люкс чипсы|Cheetos|чипси
+3 🍝 Макароны/Pasta/Barilla|Барилла|De Cecco|спагетті|спагетти|макарони
+3 🍜 Лапша/Noodles/Мивина|Мівіна|Роллтон|Доширак|рамен|локшина
+3 🍚 Крупы/Grains/гречка|гречку|булгур|кіноа|киноа|кус кус|пшено|пшоно|перловка|басмати|жасминовый рис
+3 🫙 Соус/Sauce/Heinz|Хайнц|Торчин|Чумак|Kikkoman|Tabasco|кетчуп|майонез|гірчиця|горчица
+3 🫒 Растительное масло/Cooking oil/Олейна|Олійна|олія|оливкова олія|Borges|Monini
+0 🥛 Молоко/Milk/Яготинське молоко|Галичина молоко|Простоквашино молоко|Alpro|Oatly|молоко без лактози
+0 🥣 Йогурт/Yogurt/Activia|Активиа|Активія|Danone|Данон|Actimel|Актимель|Даниссимо
+0 🧀 Сыр/Cheese/Філадельфія|Philadelphia cheese|Hochland|Хохланд|Президент сыр|моцарела|моцарелла|пармезан|сир|сиру|бринза
+1 🥔 Картошка/Potatoes/картопля|картоплю|картоплі
+1 🥒 Огурцы/Cucumbers/огірки|огірків
+1 🍅 Помидоры/Tomatoes/помідори|помідорів
+1 🧅 Лук/Onions/цибуля|цибулю
+1 🍎 Яблоки/Apples/яблука|яблук
+2 🍗 Куриные ножки/Drumsticks/курячі ніжки|гомілки|курячі стегна
+2 🥩 Свинина/Pork/ошийок|свинячий ошийок|свинина|ошеек
+2 🐟 Рыба/Fish/сьомга|лосось|скумбрія|хек|скумбрия|оселедець|форель
+4 🫧 Стиральный порошок/Laundry detergent/Ariel|Ариэль|Аріель|Persil|Персил|Персіл|Tide|Тайд|Losk|Лоск|Гала для стирки|пральний порошок|порошок для прання|порошок стиральный|гель для прання|капсулы для стирки|laundry pods
+4 🧴 Кондиционер для белья/Fabric softener/Lenor|Ленор|Silan|Силан|ополіскувач для білизни
+4 🧻 Туалетная бумага/Toilet paper/Zewa|Зева|Обухов 65|Обухів 65|туалетний папір|папір туалетний|бумага туалетная|Charmin|Andrex|Kleenex toilet paper
+4 🧽 Средство для посуды/Dish soap/Fairy|Фейри|Фейрі|Gala для посуды|Palmolive dish soap|засіб для миття посуду|Dawn dish soap
+4 🍽️ Таблетки для посудомойки/Dishwasher tablets/Finish Quantum|Finish таблетки|Финиш для посуды|Somat|Сомат|таблетки для посудомийки
+4 🧹 Чистящее средство/Cleaner/Domestos|Доместос|Cif|Сиф|Mr Proper|Мистер Пропер|Mister Muscle|Ваниш|Vanish|Bref|Бреф|Clorox|Lysol|засіб для прибирання
+4 🪥 Зубная паста/Toothpaste/Colgate|Колгейт|Sensodyne|Сенсодин|Oral B|Blend a med|Lacalut|зубна паста
+4 🧴 Шампунь/Shampoo/Head and Shoulders|Head & Shoulders|Pantene|Пантин|Elseve|Эльсев|Gliss Kur|Syoss|Schauma
+4 🧼 Мыло/Soap/Dove мыло|Safeguard|мило|рідке мило|жидкое мыло
+4 🪒 Бритва/Razor/Gillette|Жиллет|Venus бритва|лезвия|станки для бритья
+4 👶 Подгузники/Diapers/Pampers|Huggies|Хаггис|Хаггіс|Libero|Merries|підгузки|памперси
+4 🐈 Корм для кошек/Cat food/Whiskas|Вискас|Felix корм|Sheba|Шеба|Gourmet Gold|Клуб 4 лапи для котів|корм для кота
+4 🐕 Корм для собак/Dog food/Pedigree|Педигри|Chappi|Brit Care Dog|корм для собаки
+4 🔋 Батарейки/Batteries/Duracell|Дюрасел|Energizer|батарейки АА|батарейки ААА|батарейок|CR2032
+4 🗑️ Пакеты для мусора/Trash bags/сміттєві пакети|пакети для сміття|мешки для мусора
+5 🛢️ Моторное масло/Engine oil/Castrol|Mobil 1|Shell Helix|Liqui Moly|моторна олива|5w30|5w40
+5 🛞 Шины/Tires/Michelin|Bridgestone|Goodyear|шини|авторезина
+5 🧊 Антифриз/Coolant/тосол|охлаждающая жидкость|охолоджувальна рідина
+5 🚘 Омыватель/Screen wash/омывайка|незамерзайка|омивач скла|дворники
+6 🔌 Зарядка/Charger/зарядний пристрій|зарядка для телефона|USB C|Type C|Lightning кабель
+6 🎧 Наушники/Headphones/AirPods|аирподсы|навушники|Galaxy Buds
+6 🖨️ Картридж/Ink cartridge/тонер|чернила для принтера|картридж для принтера
+7 🪛 Шуруповёрт/Power screwdriver/шурупокрут|аккумуляторная отвертка
+7 🖌️ Краска/Paint/фарба|эмаль для стен|грунтовка|валик для краски
+7 🧰 Герметик/Sealant/монтажная пена|монтажна піна|силиконовый герметик
+7 🧷 Клей/Glue/суперклей|клей момент|клей пва|Loctite
+8 👕 Футболка/T-shirt/футболку|футболки|майку
+8 👟 Кроссовки/Sneakers/кросівки|кроссовок|кроссы
+9 🩹 Пластырь/Plasters/лейкопластырь|пластир|Band Aid
+9 🌡️ Термометр/Thermometer/градусник|термометр електронний
+10 🎨 Краски для рисования/Art supplies/акварель|гуашь|гуаш|фломастеры|олівці
+10 📓 Тетрадь/Notebook/зошит|зошити|тетради|блокнот`.split('\n')) {
+  const [group,icon,...parts] = line.split(' ')
+  const [title,english,variants] = parts.join(' ').split('/')
+  const item = [icon,title,english,'(?!)',Number(group)]
+  if (!productIndex.has(norm(title))) foods.push(item)
+  for (const name of [title,english,...variants.split('|')]) {
+    const key = productKey(name)
+    if (!key || aliases.has(key)) continue
+    aliases.set(key,item)
+    phraseLength = Math.max(phraseLength,key.split(' ').length)
+    if (!productIndex.has(norm(name))) suggestions.push({key,name,brandMatch:true})
+  }
+}
+function brandSuggestions(query) {
+  const prefix = productKey(query)
+  return prefix ? suggestions.filter(entry=>entry.key.startsWith(prefix)) : []
+}
+function lookupProduct(text) {
+  const words = productKey(text).split(' ')
+  for(let size=Math.min(words.length,phraseLength);size>0;size--)
+    for(let start=0;start<=words.length-size;start++){
+      const match=aliases.get(words.slice(start,start+size).join(' '))
+      if(match)return match
+    }
+}
 function foodInfo(s) {
   const q = norm(s)
   if (productIndex.has(q)) return productIndex.get(q)
+  if (/куряч.*філе|філе куряч/.test(q)) return productIndex.get('куриное филе')
   const hint = goodsHints.find(([, , re]) => re.test(q))
   if (hint) return [hint[1], q, q, '', hint[0]]
+  const match = lookupProduct(q)
+  if(match)return match
   const product = q.split(/\s+(?:для|for)\s+/, 1)[0]
   if (product !== q) return foodInfo(product)
   if (/ножк|окороч|голен|бедр|legs|drumstick|thigh/.test(q)) return ['🍗', '', '', '', 2]
@@ -204,9 +295,52 @@ function foodInfo(s) {
 const food = name => foodInfo(name)[0]
 
 const actionIcons = [
- ['📞',/звон|набрать номер|набрать мам|call|phone/],
- ['✉️',/написа|отправ.*(?:сообщ|письм)|ответить|поздрав|email|message|text /],
- ['💸',/оплат|заплат|(?:^| )плат[ие]|деньг|денег|долг|перевести|перечисл|счет|аренд|кредит|банк|грив|pay|money|rent|debt/],
+ ['📞',/дзвон|зателефон|подзвон|звон|набрать номер|набрать мам|call|phone/],
+ ['✉️',/написати|відповісти|написа|отправ.*(?:сообщ|письм)|ответить|поздрав|email|message|text /],
+ ['💸',/сплат|переказати|повернути борг|оплат|заплат|(?:^| )плат[ие]|деньг|денег|долг|перевести|перечисл|счет|аренд|кредит|банк|грив|pay|money|rent|debt/],
+ ['🧾',/показан.*счетчик|показник.*лічильник|meter reading|сдать отчет/],
+ ['📦',/забрат.*заказ|забрати.*посил|нова пошта|новая почта|pick up.*parcel/],
+ ['🗓️',/перенести встреч|записаться на прием|записатися на прийом|reschedule/],
+ ['💇',/парикмах|стриж|пострич|подстрич|перукар|haircut|барбер/],
+ ['💅',/маникюр|педикюр|манікюр|manicure/],
+ ['🧘',/медитац|йог[ауи]|растяжк|розтяжк|yoga|stretching/],
+ ['🚲',/велосипед|велопрогул|велотренаж|bike ride|cycling/],
+ ['⚽',/футбол(?!к)|soccer|football/],
+ ['🎾',/теннис|теніс|теннису|tennis/],
+ ['🧗',/скалодром|скеледром|climbing/],
+ ['🏕️',/поход в горы|кемпинг|на природу|camping/],
+ ['🍢',/шашлык|шашлик|мангал|barbecue|bbq/],
+ ['🎬',/кино|кіно|сериал|фильм|фільм|movie|cinema/],
+ ['🎭',/театр|спектакл|виставу|theatre/],
+ ['🎵',/концерт|репетиц|музык|музик|гитар|гитару|concert|guitar/],
+ ['📸',/сфотограф|фотосесс|фотосес|фотографир|take photos/],
+ ['🎉',/годовщин|річниц|вечеринк|праздник|anniversary|party/],
+ ['🧳',/собрать вещ|чемодан|валіз|багаж|pack bags|luggage/],
+ ['🏨',/отель|готель|гостиниц|hotel/],
+ ['🚕',/такси|таксі|uber|taxi/],
+ ['🚌',/автобус|маршрутк|bus stop/],
+ ['🛞',/переобуть|шиномонтаж|поменять шин|change tires/],
+ ['🧯',/огнетушител|вогнегасник|fire extinguisher/],
+ ['🧼',/помыть посуд|вымыть посуд|помити посуд|посудомо|wash dishes/],
+ ['🧹',/прибрати|пропилосос|витерти пил|вымыть пол|протереть|вытереть пыль/],
+ ['🧺',/прання|випрати|развесить вещ|снять бель|сушилк/],
+ ['🗑️',/сміття|recycling|вынести пакет/],
+ ['🪴',/полити|пересадить|посадить цвет|пересадити|рассад/],
+ ['🌱',/газон|покосить|скосить|пропол|городину|mow lawn/],
+ ['🐕',/вигуляти|прогуляться с собак/],
+ ['🐾',/нагодувати|ветклиник|ветклінік/],
+ ['🍼',/покормить малыш|сменить подгуз|змінити підгуз|feed baby/],
+ ['🎒',/забрать.*(?:школ|садик)|забрати.*(?:школ|садоч)|собрать рюкзак|pick up.*school/],
+ ['📖',/домашн.*задан|домашку|домашнє завдання|homework/],
+ ['📝',/конспект|доклад|презентац|реферат|presentation/],
+ ['🧑‍💻',/бэкап|резервн.*копи|оновити|обновить сайт|задеплоить|backup|deploy/],
+ ['🪪',/права водител|водительск|посвідчен|визу|візу|visa application/],
+ ['💉',/привив|вакцин|щеплен|укол|vaccin/],
+ ['🩺',/лікар|обстежен|обследован|кардиолог|терапевт|узи |мрт|измерить пульс/],
+ ['👓',/зрение|зір |офтальмолог|линзы|лінзи|eye exam/],
+ ['🔔',/проверить список покупок|перевірити список покупок/],
+ ['🛒',/купити|замовити|закупит|супермаркет/],
+ ['🍳',/приготувати|розмороз|запечь|замариновать|обжарить/],
  ['🚿',/(?:^| )душ(?:$|[ аеу])|искупа|помыться|помыть голов|shower|bath/],
  ['🪥',/чистить зуб|почистить зуб|brush teeth/],
  ['🦷',/стоматолог|зубно|dentist/],
@@ -250,5 +384,5 @@ function reminderIcon(name){
  const text=norm(name)
  const action=actionIcons.find(([,pattern])=>pattern.test(text))
  if(action)return action[0]
- return productIndex.get(text)?.[0] || '🔔'
+ return productIndex.get(text)?.[0] || lookupProduct(text)?.[0] || '🔔'
 }

@@ -1354,11 +1354,11 @@ function buyModal(r) {
         ? ru('Частые покупки', 'Popular items')
         : pantry[group][en ? 1 : 0]
     for (const b of tabs.children) b.setAttribute('aria-pressed', !q && +b.dataset.cat === group)
-    const list = group < 0 || q ? options : foods.filter(f => f[4] === group).map(f => ({ name: f[en ? 2 : 1] }))
+    const list = q ? [...options,...brandSuggestions(q)] : group < 0 ? options : foods.filter(f => f[4] === group).map(f => ({ name: f[en ? 2 : 1] }))
     const shown = list
       .filter(g => {
         const k = norm(g.name)
-        if (seen.has(k) || (!k.split(' ').some(w => w.startsWith(q)) && !k.startsWith(q))) return false
+        if (seen.has(k) || (!k.split(' ').some(w => w.startsWith(q)) && !k.startsWith(q) && !g.brandMatch)) return false
         seen.add(k)
         return true
       })
@@ -2290,9 +2290,9 @@ function settings() {
       '<button class="familyOption" id="familyOption">' + scopeGlyph(0) + '<span>' +
       (invite && offer ? ru('Принять владение','Accept ownership') : family ? ru('Списки и участники','Lists & members') : ru('Общий список','Shared list')) +
       '</span>' + chevron + '</button>' +
-      (family ? '<div class="prefGroup"><label>' + ru('При запуске','On startup') +
+      (family ? '<div class="prefGroup"><label>' + ru('На главной','Home view') +
         '<select id="startScope"><option value="shared">' + ru('Общее','Shared') +
-        '</option><option value="private">' + ru('Только личное','Private only') + '</option></select></label></div>' : '') + '</div>' +
+        '</option><option value="private">' + ru('Личное','Personal') + '</option></select></label></div>' : '') + '</div>' +
       '<div class="prefGroup"><label><input type="checkbox" role="switch" id="alerts">' +
       ru('Напоминания', 'Reminders') +
       '</label>' +

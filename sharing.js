@@ -886,12 +886,12 @@ function quickProfile(){
  let name=member?member.name:localStorage.getItem('remiby.nickname')||''
  if(name===names[avatar])name=''
  root.innerHTML='<div class="profileLine"><span class="currentFace"></span><input autocomplete="off" maxlength="50" aria-label="'+ru('Имя','Name')+'" placeholder="'+ru('Ваше имя','Your name')+'"></div>'+
- '<div class="roleStrip" role="group" aria-label="'+ru('Кто вы?','Your role')+'">'+[1,2,3,4,5,6,7,12,11,13,8,16,9,10,14,15,0].map(i=>'<button data-face="'+i+'">'+portrait(i)+'<span>'+names[i]+'</span></button>').join('')+'</div><small role="status"></small>'
+ '<details class="rolePicker"><summary></summary><div class="roleStrip" role="group" aria-label="'+ru('Кто вы?','Your role')+'">'+[2,1,4,3,5,6,12,9,10,16].map(i=>'<button data-face="'+i+'">'+portrait(i)+'<span>'+names[i]+'</span></button>').join('')+'</div></details><small role="status"></small>'
  const field=root.querySelector('input'),strip=root.querySelector('.roleStrip'),status=root.querySelector('small')
  field.value=name
  function paint(){
    root.querySelector('.currentFace').innerHTML=portrait(avatar)
-   field.placeholder=avatar?names[avatar]:ru('Ваше имя','Your name')
+   root.querySelector('summary').textContent=avatar?names[avatar]:ru('Задать роль','Choose role')
    for(const b of strip.children)b.setAttribute('aria-pressed',String(avatar!==0 && Number(b.dataset.face)===avatar))
  }
  paint()
@@ -921,6 +921,7 @@ function quickProfile(){
    if(!button)return
    const next=Number(button.dataset.face)
    avatar=avatar===next?0:next
+   root.querySelector('details').open=false
    paint()
    save()
  }

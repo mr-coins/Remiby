@@ -454,3 +454,20 @@ test('Opening a family never sends personal rows to an invitation window', () =>
 test('Completion controls use explicit selectors instead of sizing the first button', () => {
   assert.doesNotMatch(read('style.css'), /\.row button:first-child/)
 })
+
+test('Brands, bilingual aliases, suggestions and everyday actions', () =>
+  run(`
+    for (const [title,expected] of [
+      ['Кока кола зеро','🥤'],['Coca-Cola 2 л','🥤'],['шоколад','🍫'],
+      ['Поляна Квасова 1,5 л','💧'],['газированная вода','💧'],['газировка','🥤'],
+      ['пральний порошок Ariel','🫧'],['Туалетний папір Zewa','🧻'],
+      ['Туалетная бумага','🧻'],['стиральный порошок','🫧'],['Duracell AA','🔋'],
+      ['Філе куряче',food('Куриное филе')],['Shell Helix 5W30','🛢️']
+    ]) assert.equal(food(title),expected,title)
+    assert.ok(brandSuggestions('кока ко').some(x=>x.name==='Кока-Кола'))
+    assert.equal(reminderIcon('Забрать ребёнка из школы'),'🎒')
+    assert.equal(reminderIcon('Вигуляти собаку'),'🐕')
+    assert.equal(reminderIcon('Оплатить стрижку'),'💸')
+    assert.equal(reminderIcon('Собрать чемодан'),'🧳')
+    assert.equal(reminderIcon('Сходить на плавание'),'🏊')
+  `))

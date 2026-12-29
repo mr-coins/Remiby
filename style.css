@@ -848,3 +848,9 @@ body[data-list-tone="5"] { --group-ink:#258797 }
 #googleAccess:empty,#quickProfile small:empty { display:none }
 #connectDrive:disabled { opacity:1; color:var(--dim) }
 #previewTone { color:var(--accent); background:var(--accent-bg) }
+
+#content .rolePicker summary { display:flex; align-items:center; gap:8px; min-height:44px; padding:0 0 0 60px; font-size:14px; color:var(--accent); cursor:pointer; list-style:none }
+.rolePicker summary::-webkit-details-marker { display:none }
+#content .rolePicker summary:after { content:''; width:6px; height:6px; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:rotate(45deg) translateY(-2px) }
+#content .rolePicker[open] summary:after { transform:rotate(225deg) }
+#content #startScope { width:auto; min-height:44px; padding:0 12px; font-size:14px; border:0; color:var(--ink); background:var(--soft); border-radius:12px }
