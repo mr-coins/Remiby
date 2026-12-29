@@ -20,9 +20,15 @@ const minify = (source, loader) =>
     ...(loader === 'js' ? { format: 'iife' } : {})
   }).code
 const bundle = tags.map(([, file]) => read(file)).join('\n;\n')
-const page = html.replace(pattern, (tag, file) => (file === 'app.js' ? tag : ''))
+// A new pathname prevents a stale edge response being installed in a fresh PWA cache.
+const script = 'app-' + version
+const style = 'style-' + version + '.css'
+const page = html.replace(pattern, (tag, file) => (file === 'app.js' ? tag.replace('app.js', script + '.js') : ''))
+  .replace('style.css?',style+'?')
 write('app.js', minify(bundle, 'js'))
 write('style.css', minify(read('style.css'), 'css'))
+copyFileSync('dist/app.js','dist/'+script+'.js')
+copyFileSync('dist/style.css','dist/'+style)
 write('index.html', page)
 write(
   'family.html',
@@ -33,6 +39,7 @@ write(
 const worker = read('sw.js').replace(/const scripts\s*=\s*\[[^\]]*\]/, "const scripts = ['app']")
 if (!worker.includes('remiby-v' + version) || !worker.includes("const scripts = ['app']"))
   throw Error('Check service worker manifest')
-write('sw.js', minify(worker, 'js'))
+const releaseWorker = worker.replace("['app']", "['" + script + "']").replace('style.css?',style+'?')
+write('sw.js', minify(releaseWorker, 'js'))
 for (const file of ['192.png', '512.png', 'app.webmanifest', 'account-form.html'])
   copyFileSync(file, 'dist/' + file)
