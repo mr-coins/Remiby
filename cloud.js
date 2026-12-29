@@ -1,9 +1,13 @@
 const personalAI = 'remiby.router',
   routerBase = 'https://openrouter.ai/api/v1/'
-const freeModels = ['z-ai/glm-5.3:free', 'nvidia/nemotron-3-ultra-550b-a55b:free', 'google/gemma-4-31b-it:free']
+const freeModels = [
+  'z-ai/glm-5.3:free',
+  'nvidia/nemotron-3-ultra-550b-a55b:free',
+  'google/gemma-4-31b-it:free'
+]
 const audioModel = 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free'
 const aiKey = () => sessionStorage.getItem(personalAI)
-const b64url = bytes =>
+const b64url = (bytes) =>
   btoa(String.fromCharCode(...bytes))
     .replaceAll('+', '-')
     .replaceAll('/', '_')
@@ -41,13 +45,16 @@ async function finishAI() {
     sessionStorage.setItem(personalAI, data.key)
   } catch {
     alert(
-      ru('Не удалось подключить AI. Текст сохранён в форме.', 'Could not connect. Your draft is still available.')
+      ru(
+        'Не удалось подключить AI. Текст сохранён в форме.',
+        'Could not connect. Your draft is still available.'
+      )
     )
   }
   if (text) openPlan(text)
   else aiSettings()
 }
-function aiSettings() {
+function routerSettings() {
   const enabled = !!aiKey()
   modal(
     ru('Личный AI', 'Personal AI'),
@@ -79,7 +86,11 @@ function aiSettings() {
 }
 async function infer(models, messages, signal) {
   const key = aiKey()
-  if (!key || !models.length || !models.every(m => m.endsWith(':free') && [...freeModels, audioModel].includes(m)))
+  if (
+    !key ||
+    !models.length ||
+    !models.every((m) => m.endsWith(':free') && [...freeModels, audioModel].includes(m))
+  )
     throw Error()
   const res = await fetch(routerBase + 'chat/completions', {
     method: 'POST',
@@ -137,6 +148,15 @@ async function transcribeAudio(blob, signal) {
     f.onerror = no
     f.readAsDataURL(new Blob([buf]))
   })
+  if (geminiKey())
+    return (
+      await generateGemini(
+        geminiKey(),
+        'Transcribe speech verbatim in the original language. Do not answer, correct names or guess numbers.',
+        [{ inlineData: { mimeType: 'audio/wav', data } }],
+        signal
+      )
+    ).slice(0, 5000)
   const { answer } = await infer(
     [audioModel],
     [
@@ -177,16 +197,16 @@ All non-shopping entries are reminders. Use kind todo only as internal encoding 
 function checkWeekdays(items, text, now) {
   const names = weekNames
   const clauses = text.toLowerCase().split(/[;.!?\n]+|,\s*|\s+(?:а |и |and )(?=в |на |on |завтра|tomorrow)/)
-  const candidates = clauses.flatMap(part => {
+  const candidates = clauses.flatMap((part) => {
     const tokens = part.match(/\p{L}+/gu) || []
     const rel = tokens
-      .map(t => ['сегодня', 'завтра', 'послезавтра', 'today', 'tomorrow'].indexOf(t))
-      .filter(n => n >= 0)
+      .map((t) => ['сегодня', 'завтра', 'послезавтра', 'today', 'tomorrow'].indexOf(t))
+      .filter((n) => n >= 0)
     if (rel.length === 1)
       return [{ day: -1, relative: part.includes('day after tomorrow') ? 2 : rel[0] % 3, part }]
     const days = tokens
-      .map(t => names.indexOf({ среду: 'среда', пятницу: 'пятница', субботу: 'суббота' }[t] || t))
-      .filter(i => i >= 0)
+      .map((t) => names.indexOf({ среду: 'среда', пятницу: 'пятница', субботу: 'суббота' }[t] || t))
+      .filter((i) => i >= 0)
     if (
       days.length !== 1 ||
       /\d{1,2}\s+(?:янв|фев|мар|апр|мая|июн|июл|авг|сен|окт|ноя|дек)|\d[./-]\d|через \d|следующ|next |прошл|кажд|every /.test(
@@ -197,18 +217,21 @@ function checkWeekdays(items, text, now) {
     return [{ day: days[0] % 7, relative: -1, part }]
   })
   for (const item of items) {
-    if (!item || item.op || item.repeat || !item.name || !/^20\d\d-\d\d-\d\dT\d\d:\d\d$/.test(item.at)) continue
+    if (!item || item.op || item.repeat || !item.name || !/^20\d\d-\d\d-\d\dT\d\d:\d\d$/.test(item.at))
+      continue
     const words =
       String(item.name)
         .toLowerCase()
         .match(/\p{L}{4,}/gu) || []
-    const matches = candidates.filter(c => words.some(w => c.part.includes(w.slice(0, 5))))
+    const matches = candidates.filter((c) => words.some((w) => c.part.includes(w.slice(0, 5))))
     if (matches.length !== 1) continue
     const date = new Date(now.slice(0, 10) + 'T00:00:00Z')
     const offset = (matches[0].day - date.getUTCDay() + 7) % 7
     date.setUTCDate(
       date.getUTCDate() +
-        (matches[0].relative >= 0 ? matches[0].relative : offset || (item.at.slice(11) <= now.slice(11) ? 7 : 0))
+        (matches[0].relative >= 0
+          ? matches[0].relative
+          : offset || (item.at.slice(11) <= now.slice(11) ? 7 : 0))
     )
     item.at = date.toISOString().slice(0, 10) + item.at.slice(10)
   }
@@ -236,7 +259,13 @@ function normalizeAI(items, text) {
         if (Number.isFinite(start) && (!x.at || Date.parse(x.at) < start)) x.at = stamp(start)
       }
       if (x.id) seen.set(x.id, x)
-      if (!x.at && x.repeat && units.includes(x.repeat.unit) && Number.isInteger(x.repeat.n) && x.repeat.n > 0)
+      if (
+        !x.at &&
+        x.repeat &&
+        units.includes(x.repeat.unit) &&
+        Number.isInteger(x.repeat.n) &&
+        x.repeat.n > 0
+      )
         x.at = stamp(nextTime(+date(0, 10), x.repeat))
     }
   }
@@ -244,7 +273,7 @@ function normalizeAI(items, text) {
   for (const row of rows) {
     if (row.op || row.kind !== 'todo' || row.event) continue
     const product = spokenPurchase(row.name)
-    if (product) Object.assign(row, product, {kind: 'good', qty: row.qty || product.qty})
+    if (product) Object.assign(row, product, { kind: 'good', qty: row.qty || product.qty })
   }
   for (const [i, r] of rows.entries()) {
     if (r.op) continue
@@ -253,8 +282,181 @@ function normalizeAI(items, text) {
   }
   for (const r of rows)
     if (r.kind === 'good' && r.group) {
-      const event = rows.find(t => t.event && t.group === r.group && t.private === r.private)
+      const event = rows.find((t) => t.event && t.group === r.group && t.private === r.private)
       if (event) r.parent = event.uid
     }
   return rows
+}
+
+// Personal credentials never enter the family database, URL or service worker cache.
+const geminiSession = 'remiby.gemini'
+const geminiKey = () => sessionStorage.getItem(geminiSession)
+const hasPlanner = () => Boolean(geminiKey() || aiKey())
+const geminiEndpoint =
+  'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent'
+const str = { type: 'string' },
+  flag = { type: 'boolean' },
+  int = { type: 'integer' }
+const planSchema = {
+  type: 'object',
+  required: ['items'],
+  properties: {
+    items: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          kind: { type: 'string', enum: ['reminder', 'good', 'todo', 'event'] },
+          name: str,
+          qty: str,
+          at: str,
+          minutes: int,
+          priority: int,
+          lead: int,
+          signal: { type: 'string', enum: ['ring', 'quiet', 'off'] },
+          event: flag,
+          week: flag,
+          personal: flag,
+          person: str,
+          group: str,
+          id: str,
+          after: str,
+          gap: int,
+          exact: flag,
+          uncertain: flag,
+          repeat: {
+            type: 'object',
+            required: ['n', 'unit'],
+            properties: { n: int, unit: { type: 'string', enum: ['day', 'week', 'month', 'year'] } }
+          },
+          op: { type: 'string', enum: ['edit', 'restore', 'done', 'remove'] },
+          target: str,
+          newName: str,
+          stopRepeat: flag,
+          undated: flag
+        }
+      }
+    }
+  }
+}
+async function generateGemini(key, system, parts, signal, schema) {
+  const res = await fetch(geminiEndpoint, {
+    method: 'POST',
+    cache: 'no-store',
+    credentials: 'omit',
+    redirect: 'error',
+    referrerPolicy: 'no-referrer',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+    signal: AbortSignal.any([signal, AbortSignal.timeout(55000)]),
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: system }] },
+      contents: [{ role: 'user', parts }],
+      generationConfig: {
+        maxOutputTokens: 8192,
+        ...(schema ? { responseMimeType: 'application/json', responseJsonSchema: schema } : {})
+      }
+    })
+  })
+  if (!res.ok) throw Object.assign(new Error('AI'), { status: res.status })
+  const candidate = (await res.json()).candidates?.[0]
+  if (candidate?.finishReason !== 'STOP') throw Error('Incomplete')
+  const answer = candidate.content?.parts
+    ?.filter((p) => !p.thought)
+    .map((p) => p.text || '')
+    .join('')
+    .trim()
+  if (!answer) throw Error('Empty')
+  return answer
+}
+async function geminiPlan(text, signal, key = geminiKey()) {
+  const now = stamp(Date.now())
+  const instruction =
+    planningPrompt(now) +
+    '\nReturn one object per intent. Each creation must have kind and name. Omit op for creations. Omit unrelated optional fields. ' +
+    'Interpret the whole conversation before extracting actions. Resolve disfluencies, inverted clauses and references. ' +
+    'Write short natural action titles in the original language. Remove request framing, preserve recipients and amounts. ' +
+    'Distinguish an explicit alert from a flexible task on the same day. Early morning means 07:00 unless specified. ' +
+    'For a flexible day use signal off and a reasonable daytime estimate. Keep preparations before their event. ' +
+    'If supplies are required before an activity, use event:true on its reminder and identical group on all related goods. ' +
+    'Never assign a recipient as the person responsible. Never perform a destructive operation based on a guess.'
+  const result = JSON.parse(await generateGemini(key, instruction, [{ text }], signal, planSchema))
+  return normalizeAI(result.items, text)
+}
+function aiFailure(error) {
+  if (error?.status === 429) return ru('Лимит запросов. Попробуйте позже.', 'Limit reached. Try later.')
+  if ([400, 401, 403].includes(error?.status))
+    return ru('Проверьте доступ в настройках AI.', 'Check your AI access.')
+  return ru('Не удалось разобрать. Повторите попытку.', 'Could not plan. Try again.')
+}
+function aiSettings(draft) {
+  const back = typeof draft === 'string' ? () => openPlan(draft) : settings
+  const enabled = !!geminiKey()
+  modal(
+    ru('AI план', 'AI plan'),
+    '<div class="aiSetup"><strong>Gemini · ' +
+      ru('Личный доступ', 'Personal access') +
+      '</strong>' +
+      '<small>' +
+      ru(
+        'Используйте отдельный проект без оплаты. Текст и время получает Google. На бесплатном тарифе данные могут использоваться для улучшения моделей.',
+        'Use a project without billing. Google receives text and time. Free tier data may be used to improve models.'
+      ) +
+      '</small>' +
+      (enabled
+        ? ''
+        : '<input type="password" id="personalKey" autocomplete="off" spellcheck="false" aria-label="API key" placeholder="API key">' +
+          '<small>' +
+          ru('Ключ действует в этой вкладке.', 'Key kept in this tab.') +
+          '</small>') +
+      '<small id="aiStatus" role="status"></small>' +
+      actionButton(
+        'geminiLink',
+        enabled ? ru('Отключить', 'Disconnect') : ru('Подключить', 'Connect'),
+        'primary'
+      ) +
+      (!enabled && typeof draft !== 'string'
+        ? actionButton('otherAI', ru('Другие подключения', 'Other connections'), 'plain')
+        : '') +
+      actionButton('aiBack', ru('Назад', 'Back'), 'plain') +
+      '</div>'
+  )
+  const button = $('#geminiLink'),
+    status = $('#aiStatus'),
+    abort = new AbortController()
+  dialog.addEventListener('close', () => abort.abort(), { once: true })
+  $('#aiBack').onclick = () => {
+    abort.abort()
+    back()
+  }
+  if ($('#otherAI'))
+    $('#otherAI').onclick = () => {
+      abort.abort()
+      routerSettings()
+    }
+  button.onclick = async () => {
+    if (enabled) {
+      sessionStorage.removeItem(geminiSession)
+      aiSettings(draft)
+      return
+    }
+    const input = $('#personalKey'),
+      key = input.value.trim()
+    if (!key) {
+      input.focus()
+      return
+    }
+    button.disabled = input.disabled = true
+    status.textContent = ru('Проверяю…', 'Checking…')
+    try {
+      const sample = await geminiPlan('Buy bread', abort.signal, key)
+      if (!sample.some((item) => item.kind === 'good')) throw Error()
+      if (!button.isConnected || abort.signal.aborted) return
+      sessionStorage.setItem(geminiSession, key)
+      input.value = ''
+      back()
+    } catch (e) {
+      status.textContent = aiFailure(e)
+      button.disabled = input.disabled = false
+    }
+  }
 }

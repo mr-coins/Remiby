@@ -194,7 +194,7 @@ function modelPlan(items) {
 }
 function openPlan(value = '') {
   modal(
-    ru('AI-планировка', 'AI planning'),
+    ru('AI план', 'AI plan'),
     '<div class="composer"><textarea maxlength="5000" rows="4" id="thought" aria-label="' +
       ru('Ваши планы', 'Your plans') +
       '" placeholder="' +
@@ -207,18 +207,23 @@ function openPlan(value = '') {
       '">' +
       glyph('<path d="M12 20V4m-7 7 7-7 7 7"/>') +
       '</button></div><div class="planExtras"><span class="engine">' +
-      (aiKey() ? 'OpenRouter' : ru('На устройстве', 'On device')) +
+      (hasPlanner() ? '' : ru('AI не подключён', 'AI not connected')) +
       '</span><button class="plain" id="offlinePlan">' +
-      (aiKey() ? ru('На устройстве', 'On device') : ru('Подключить личный AI', 'Connect personal AI')) +
+      ru('Без AI', 'Without AI') +
       '</button><button id="aiInfo" aria-expanded="false" aria-label="' +
       ru('Об обработке', 'About processing') +
       '">' +
       glyph('<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v.5"/>') +
       '</button></div><small class="privacy" hidden>' +
-      ru(
-        'Текст и время отправляются в OpenRouter только при выборе AI. Диктовка зависит от браузера.',
-        'Only AI mode sends text and time to OpenRouter. Dictation depends on your browser.'
-      ) +
+      (hasPlanner()
+        ? ru(
+            'На разбор отправляются текст и время. Диктовка зависит от браузера.',
+            'Planning sends text and time. Dictation depends on the browser.'
+          )
+        : ru(
+            'Подключите личный доступ или выберите разбор без AI.',
+            'Connect personal access or choose manual processing.'
+          )) +
       '</small>'
   )
   const field = $('#thought'),
@@ -234,7 +239,7 @@ function openPlan(value = '') {
   field.value = value
   const toggle = () => {
     go.disabled = !field.value.trim() || field.readOnly
-    offline.disabled = field.readOnly || (!!aiKey() && go.disabled)
+    offline.disabled = go.disabled
   }
   field.oninput = () => {
     info.textContent = ''
@@ -248,56 +253,52 @@ function openPlan(value = '') {
     const text = field.value.trim()
     if (!text) return
     if (field.readOnly || field.disabled) return
+    if (ai && !hasPlanner()) return aiSettings(text)
     $('#autoPlan').disabled = true
     go.disabled = offline.disabled = mic.disabled = field.disabled = true
     info.textContent = ru('Разбираю планы…', 'Organizing…')
-    let items,
-      local = !ai,
-      provider = ''
+    let items
     const backup = $('.backup')
     if (backup) backup.disabled = true
     if (ai)
       try {
-        const { answer, model } = await infer(
-          freeModels,
-          [
-            { role: 'system', content: planningPrompt(stamp(Date.now())) },
-            { role: 'user', content: text }
-          ],
-          abort.signal
-        )
-        const result = JSON.parse(answer.slice(answer.indexOf('{'), answer.lastIndexOf('}') + 1))
-        items = normalizeAI(result.items, text)
-        provider = model
-      } catch {
-        local = true
+        if (geminiKey()) items = await geminiPlan(text, abort.signal)
+        else {
+          const { answer } = await infer(
+            freeModels,
+            [
+              { role: 'system', content: planningPrompt(stamp(Date.now())) },
+              { role: 'user', content: text }
+            ],
+            abort.signal
+          )
+          const result = JSON.parse(answer.slice(answer.indexOf('{'), answer.lastIndexOf('}') + 1))
+          items = normalizeAI(result.items, text)
+        }
+      } catch (error) {
+        if (!field.isConnected || abort.signal.aborted) return
+        info.textContent = aiFailure(error)
+        field.disabled = mic.disabled = $('#autoPlan').disabled = false
+        if (backup) backup.disabled = false
+        toggle()
+        return
       }
     if (!field.isConnected || !dialog.open || abort.signal.aborted) return
-    if (local)
+    if (!ai)
       try {
         items = localNarrative(text) || enrichPlan(localPlan(cleanSpeech(text)), text)
       } catch {
         items = []
       }
     if (!items.length) items = [{ ...seed('todo'), name: text, private: family }]
-    items = prepareDraft(signalIntent(reviewSequence(items, text), text), text, !local)
-    reviewPlan(items, null, text, ai && local, provider)
+    if (!ai) items = prepareDraft(signalIntent(reviewSequence(items, text), text), text, false)
+    else items = prepareDraft(items, text, true)
+    reviewPlan(items, null, text)
   }
-  go.onclick = () => process(!!aiKey())
-  offline.onclick = () => {
-    if (aiKey()) return process(false)
-    if (
-      confirm(
-        ru(
-          'Подключить OpenRouter в этой вкладке? При выборе AI текст и время получат OpenRouter и поставщик бесплатной модели.',
-          'Connect OpenRouter in this tab? AI analysis shares text and time with OpenRouter and a free model provider.'
-        )
-      )
-    )
-      connectAI(field.value)
-  }
+  go.onclick = () => process(true)
+  offline.onclick = () => process(false)
 }
-function reviewPlan(rows, existing = null, raw = '', fallback = false, provider = '') {
+function reviewPlan(rows, existing = null, raw = '') {
   const editOnly = !!existing
   const esc = escapeHTML
   const choice = (value, label, selected) =>
@@ -311,9 +312,6 @@ function reviewPlan(rows, existing = null, raw = '', fallback = false, provider 
   modal(
     editOnly ? ru('Изменить', 'Edit') : ru('Ваш план', 'Your plan'),
     '<div class="review">' +
-      (fallback
-        ? '<p class="planHint">' + ru('AI недоступен · локальный разбор', 'Processed locally') + '</p>'
-        : '') +
       (raw
         ? '<details><summary>' +
           ru('Исходный текст', 'Original text') +
@@ -336,11 +334,6 @@ function reviewPlan(rows, existing = null, raw = '', fallback = false, provider 
   if (raw) {
     const details = $('.review details')
     details.className = 'transcript'
-    if (provider) {
-      const badge = document.createElement('small')
-      badge.textContent = provider
-      details.append(badge)
-    }
     $('.review').append(details)
     $('#rewrite').onclick = () => openPlan(raw)
   }
@@ -1179,7 +1172,7 @@ function prepareDraft(items, text, cloud = false) {
 function bindVoice(field, mic, info, toggle, signal, submit) {
   const Speech = window.SpeechRecognition || window.webkitSpeechRecognition
   const recorder = !!(
-    aiKey() &&
+    hasPlanner() &&
     window.OfflineAudioContext &&
     window.MediaRecorder &&
     navigator.mediaDevices?.getUserMedia
@@ -1339,12 +1332,7 @@ function bindVoice(field, mic, info, toggle, signal, submit) {
     if (heard) schedule()
   }
   backup.onclick = async () => {
-    if (
-      !confirm(
-        ru('Передать запись OpenRouter для расшифровки?', 'Send audio to OpenRouter for transcription?')
-      )
-    )
-      return
+    if (!confirm(ru('Передать аудио для расшифровки?', 'Send audio for transcription?'))) return
     const n = ++serial
     start()
     mic.disabled = true

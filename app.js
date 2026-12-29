@@ -779,7 +779,7 @@ function render() {
   findField.ariaLabel = findField.placeholder
   const query = norm(findField.value)
   $('#today').textContent = $('#today').textContent.replace(/ г\.$/, '')
-  $('#plan').innerHTML = planGlyph + ru('Ai Спланировать', 'Ai Plan')
+  $('#plan').innerHTML = planGlyph + ru('AI план', 'AI plan')
   $('#plan').onclick = () => openPlan()
   for (const kind of sections) {
     const shop = kind === 'good',
@@ -2157,7 +2157,7 @@ function settings() {
       '<button class="familyOption" id="aiSettings">' +
       planGlyph +
       '<span>' +
-      ru('Личный AI', 'Personal AI') +
+      ru('AI план', 'AI plan') +
       '</span><i>›</i></button>' +
       '<button class="familyOption" id="familyOption">' +
       scopeGlyph(0) +
@@ -2252,7 +2252,7 @@ function settings() {
     soundName()
     commit()
   }
-  $('#aiSettings').onclick = aiSettings
+  $('#aiSettings').onclick = () => aiSettings()
   $('#familyOption').onclick = () => (family ? familyMenu() : personalFamily())
   $('#alerts').checked = !db.muted
   $('#alerts').onchange = e => {

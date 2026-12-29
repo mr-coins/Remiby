@@ -748,3 +748,5 @@ dialog .heading #closeModal:focus-visible { outline:2px solid var(--accent) }}
   #content .voiceTools { gap:3px }
   .planExtras .engine { max-width:86px }
 }
+
+.aiSetup{display:grid;gap:12px;padding:8px 0}.aiSetup small{color:var(--dim);line-height:1.45}.aiSetup input{font-size:16px;min-height:50px;padding:12px;border:1px solid var(--line);background:var(--soft);color:var(--ink);border-radius:14px}.aiSetup small:empty{display:none}.aiSetup button{margin:0}

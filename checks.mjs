@@ -165,6 +165,7 @@ test('Manual stop, explicit send, automatic pause and cancellation', () => {
     window: { SpeechRecognition: Speech },
     dialog: { open: true },
     aiKey: () => null,
+    hasPlanner: () => false,
     locale: () => 'ru-RU',
     document: { createElement: element },
     $: element,
@@ -208,4 +209,42 @@ test('Manual stop, explicit send, automatic pause and cancellation', () => {
   abort.abort()
   current.onend()
   assert.equal(sent, 1)
+})
+
+test('Gemini receives only the draft and instructions, links supplies and preserves quota errors', async () => {
+  await run(`
+    const AbortSignal={any:a=>a[0],timeout:()=>null}, sent=[]
+    let status=200, finish='STOP'
+    const fetch=async (url,options)=>{
+      sent.push({url,options})
+      return {ok:status===200,status,json:async()=>({candidates:[{finishReason:finish,content:{parts:[
+        {thought:true,text:'internal'},
+        {text:JSON.stringify({items:[
+          {kind:'reminder',name:'Написать коллеге',at:stamp(+date(1,7))},
+          {kind:'event',name:'Поездка',at:stamp(+date(1,14)),group:'trip',signal:'off'},
+          {kind:'good',name:'Вода',qty:'2 л',group:'trip'},
+          {kind:'good',name:'Батарейки',group:'trip'}
+        ]})}
+      ]}}]})}
+    }
+    ;(async()=>{
+      const draft='Проверка плана', key='test-token'
+      const rows=await geminiPlan(draft,null,key)
+      assert.equal(rows.length,4)
+      assert.equal(rows[1].signal,'off')
+      assert.ok(rows[1].uid)
+      assert.equal(rows[2].parent,rows[1].uid)
+      assert.equal(rows[3].parent,rows[1].uid)
+      const {url,options}=sent[0], body=JSON.parse(options.body)
+      assert.equal(new URL(url).hostname,'generativelanguage.googleapis.com')
+      assert.equal(options.headers['x-goog-api-key'],key)
+      assert.ok(!(url+options.body).includes(key))
+      assert.equal(body.contents[0].parts[0].text,draft)
+      assert.ok(body.generationConfig.responseJsonSchema.properties.items)
+      for(status of [403,429])await assert.rejects(geminiPlan(draft,null,key),e=>e.status===status)
+      status=200;finish='MAX_TOKENS'
+      await assert.rejects(geminiPlan(draft,null,key))
+      assert.equal(sent.length,4)
+    })()
+  `)
 })
