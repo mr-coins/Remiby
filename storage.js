@@ -149,159 +149,69 @@ function loadGoogle() {
     })
   return driveLoading
 }
-function accountHome() {
-  const title = ru('Мой аккаунт', 'My account')
-  const member = family && connected && (invite ? roster.find((m) => m.id === selfId) : hostProfile)
-  const driveOn = driveSession?.ready && driveSession.expires > Date.now()
-  modal(
-    title,
-    '<div class="accountPane">' +
-      (member
-        ? '<button id="accountProfile" class="person selfCard"><span>' +
-          portrait(member.avatar) +
-          '</span><span>' +
-          escapeHTML(member.name || ru('Мой профиль', 'My profile')) +
-          '<small>' +
-          escapeHTML(spaceName) +
-          '</small></span>' +
-          chevron +
-          '</button>'
-        : '') +
-      '<div id="emailAccess"></div><details class="accountInfo"><summary>' +
-      ru('Зачем аккаунт?', 'Why sign in?') +
-      '</summary><p>' +
-      ru(
-        'С почтой вы откроете свои общие списки на другом телефоне. Личные записи остаются на этом устройстве.',
-        'Email gives you access to shared lists on another phone. Personal items stay on this device.'
-      ) +
-      '</p></details><div class="driveInfo"><strong>' +
-      ru('Личная копия', 'Personal backup') +
-      '</strong>' +
-      '<button class="wide" id="connectDrive" disabled>Google Drive</button>' +
-      '<details class="accountInfo"><summary>' +
-      ru('Какие данные доступны?', 'What can Remiby access?') +
-      '</summary><p>' +
-      ru(
-        'После подключения Remiby сможет сохранять и восстанавливать личные записи из своей скрытой папки на Google Диске. Другие файлы ему недоступны.',
-        'Once connected, Remiby can save and restore personal items in its hidden Google Drive folder. Other files are inaccessible.'
-      ) +
-      '</p><p>' +
-      ru(
-        'Общие списки хранятся на сервере. AI обрабатывает отправленный текст или голос.',
-        'Shared lists are stored on the server. AI processes the text or voice you submit.'
-      ) +
-      '</p></details></div></div>'
-  )
-  sheetRoute(settings, accountHome)
-  if (member) $('#accountProfile').onclick = () => editSelf(member, [settings, accountHome])
-  const area = $('#emailAccess')
-  const showAccess = (email = '') => {
-    if (!area.isConnected) return
-    area.innerHTML = email
-      ? '<p>' + escapeHTML(email) + '</p>' + actionButton('signOut', ru('Выйти', 'Sign out'))
-      : actionButton('signUp', ru('Зарегистрироваться', 'Sign up'), 'primary') +
-        actionButton('signIn', ru('Войти', 'Sign in'), 'plain')
-    if (email)
-      $('#signOut').onclick = async () => {
-        if (dirty) return toast(ru('Идёт сохранение', 'Saving changes'))
-        try {
-          await request('logout')
-          localStorage.removeItem('remiby.home')
-          localStorage.removeItem('remiby.shared')
-          sessionStorage.removeItem('remiby.space')
-          location.replace('/?personal')
-        } catch {
-          toast(ru('Нет связи', 'Offline'))
-        }
-      }
-    else {
-      $('#signUp').onclick = () => emailForm(true)
-      $('#signIn').onclick = () => emailForm(false)
-    }
-  }
-  if (familyOrigin !== location.origin) {
-    area.innerHTML = actionButton('hostAccount', ru('Аккаунт Remiby', 'Remiby account'), 'primary')
-    $('#hostAccount').onclick = () => location.assign(familyOrigin + '/account')
-    $('#connectDrive').textContent = ru('Google Диск · недоступно', 'Drive · unavailable')
-    return
-  }
-  request('accountStatus')
-    .then((s) => showAccess(s.email))
-    .catch(() => {
-      area.textContent = ru('Нет связи', 'Offline')
-    })
-  setupStorage(driveOn)
+// The Google button authenticates only. Drive authorization is a separate user choice.
+async function googleAccess(){
+ const root=$('#googleAccess')
+ if(familyOrigin!==location.origin){
+   root.innerHTML='<a class="accountLink" href="'+familyOrigin+'/?account">'+ru('Войти через Google','Sign in with Google')+'</a>'
+   return
+ }
+ let state
+ try{state=await request('accountStatus')}catch{return}
+ if(!root.isConnected || !state.client)return
+ const warn=document.createElement('small')
+ warn.setAttribute('role','alert')
+ root.append(warn)
+ const error=()=>{warn.textContent=ru('Не удалось подключиться. Попробуйте ещё раз.','Could not connect. Try again.')}
+ if(!state.subject){
+   const slot=document.createElement('div')
+   root.prepend(slot)
+   try{
+     const [challenge]=await Promise.all([request('google',{action:'start'}),loadGoogle()])
+     if(!root.isConnected||!dialog.open)return
+     const id=google.accounts.id
+     id.initialize({client_id:state.client,nonce:challenge.nonce,auto_select:false,ux_mode:'popup',callback:async response=>{
+       if(!slot.isConnected||!dialog.open||dirty)return
+       try{
+         await request('google',{action:'login',credential:response.credential})
+         const status=await request('accountStatus')
+         if(!status.subject)return error()
+         if(status.hasList&&!family)location.replace('/family#own')
+         else settings()
+       }catch(e){
+         if(e.message==='409')warn.textContent=ru('К этому аккаунту привязан другой список.','Another list is linked to this account.')
+         else error()
+       }
+     }})
+     id.renderButton(slot,{type:'standard',theme:document.documentElement.hasAttribute('data-night')?'filled_black':'outline',size:'large',shape:'pill',text:'continue_with',locale:en?'en':'ru',width:Math.min(360,Math.floor(root.getBoundingClientRect().width))})
+   }catch{error()}
+   return
+ }
+ const on=driveSession?.ready && driveSession.expires>Date.now()
+ root.insertAdjacentHTML('afterbegin','<div class="driveLine">'+actionButton('connectDrive',on?ru('Отключить Диск','Disconnect Drive'):ru('Подключить Google Диск','Connect Google Drive'))+actionButton('signOut',ru('Выйти','Sign out'),'plain')+'</div><small>'+ru('Личные записи — в скрытой папке Remiby. Остальные файлы недоступны.','Personal backups use only the hidden Remiby folder.')+'</small>')
+ $('#signOut').onclick=async()=>{
+   if(dirty)return toast(ru('Идёт сохранение','Saving changes'))
+   try{
+     await request('logout')
+     driveSession=null
+     clearTimeout(driveTimer)
+     window.google?.accounts?.id?.disableAutoSelect()
+     localStorage.removeItem('remiby.home')
+     localStorage.removeItem('remiby.shared')
+     sessionStorage.removeItem('remiby.space')
+     sessionStorage.removeItem(inviteKey)
+     location.replace('/?personal')
+   }catch{error()}
+ }
+ await setupStorage(on,state)
 }
-function emailForm(create) {
-  const title = create ? ru('Регистрация', 'Sign up') : ru('Войти', 'Sign in')
-  modal(
-    title,
-    '<form class="accountPane" id="emailForm"><label>' +
-      ru('Почта', 'Email') +
-      '<input type="email" required name="email" autocomplete="email" maxlength="254"></label><label>' +
-      ru('Пароль', 'Password') +
-      '<input type="password" required name="password" minlength="12" autocomplete="' +
-      (create ? 'new-password' : 'current-password') +
-      '" placeholder="' +
-      ru('От 12 символов', '12+ characters') +
-      '"></label>' +
-      (create
-        ? '<small>' +
-          ru('Восстановление пароля пока недоступно.', 'Password recovery is not available yet.') +
-          '</small>'
-        : '') +
-      '<small role="alert"></small><button class="wide primary">' +
-      (create ? ru('Создать аккаунт', 'Create account') : title) +
-      '</button></form>'
-  )
-  sheetRoute(settings, accountHome, () => emailForm(create))
-  const form = $('#emailForm')
-  form.onsubmit = async (e) => {
-    e.preventDefault()
-    const button = form.querySelector('button'),
-      hint = form.querySelector('[role=alert]')
-    if (dirty) {
-      hint.textContent = ru('Идёт сохранение', 'Saving changes')
-      return
-    }
-    button.disabled = true
-    try {
-      const out = await request(create ? 'register' : 'login', Object.fromEntries(new FormData(form)))
-      if (!out.ok) throw Error()
-      const state = await request('accountStatus')
-      if (state.hasList && !invite) location.replace('/family?account#manage')
-      else {
-        registered = true
-        history.back()
-      }
-    } catch (e) {
-      button.disabled = false
-      hint.textContent =
-        e.message === '409'
-          ? ru('Почта уже занята', 'Email already in use')
-          : e.message === '429'
-            ? ru('Повторите через 10 минут', 'Try in 10 minutes')
-            : ru('Проверьте почту и пароль', 'Check email and password')
-    }
-  }
-}
-async function setupStorage(connected) {
+async function setupStorage(connected,config) {
   const btn = $('#connectDrive')
-  const config = await request('storage').catch(() => null)
-  if (!btn.isConnected) return
-  if (!config?.client) {
-    btn.textContent = ru('Google Диск · недоступно', 'Drive · unavailable')
-    return
-  }
-  btn.textContent = connected
-    ? ru('Отключить', 'Disconnect')
-    : ru('Продолжить с Google', 'Continue with Google')
-  btn.disabled = false
   if (connected) {
     btn.onclick = () => {
       driveSession = null
       clearTimeout(driveTimer)
-      dialog.close()
+      settings()
     }
     return
   }
@@ -315,15 +225,20 @@ async function setupStorage(connected) {
     await loadGoogle()
     const client = google.accounts.oauth2.initTokenClient({
       client_id: config.client,
-      scope: driveScope,
+      scope: 'openid ' + driveScope,
+      login_hint: config.subject,
       include_granted_scopes: false,
       error_callback: retry,
       callback: async (token) => {
         if (!btn.isConnected || !dialog.open) return
         if (!token.access_token) return retry()
         try {
+          const identity=await fetch('https://openidconnect.googleapis.com/v1/userinfo',{
+            headers:{Authorization:'Bearer '+token.access_token},redirect:'error',credentials:'omit',referrerPolicy:'no-referrer'
+          })
+          if(!identity.ok || (await identity.json()).sub!==config.subject || !btn.isConnected || !dialog.open)return retry()
           await connectDrive(token)
-          if (btn.isConnected) dialog.close()
+          if (btn.isConnected) settings()
           toast(ru('Копия сохранена', 'Backup saved'))
         } catch {
           retry()

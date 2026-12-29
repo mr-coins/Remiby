@@ -2285,18 +2285,14 @@ function settings() {
   modal(
     ru('Настройки', 'Settings'),
     '<div class="preferences">' +
-      '<div class="accountLinks"><button class="familyOption" id="accountHome">' +
-      scopeGlyph(2) + '<span>' + ru('Мой аккаунт','My account') + '</span>' + chevron + '</button>' +
-      '<button class="familyOption" id="familyOption">' +
-      scopeGlyph(0) +
-      '<span>' +
-      (invite && offer
-        ? ru('Принять владение', 'Accept ownership')
-        : ru('Семья и общий доступ', 'Family & sharing')) +
-      '</span>' + chevron + '</button></div>' +
+      '<div class="profileBlock"><h3>'+ru('Мой аккаунт','My account')+'</h3><div id="quickProfile"></div><div id="googleAccess"></div></div>' +
+      '<div class="sharingBlock"><h3>'+ru('Семья и общий доступ','Family & sharing')+'</h3>' +
+      '<button class="familyOption" id="familyOption">' + scopeGlyph(0) + '<span>' +
+      (invite && offer ? ru('Принять владение','Accept ownership') : family ? ru('Списки и участники','Lists & members') : ru('Общий список','Shared list')) +
+      '</span>' + chevron + '</button>' +
       (family ? '<div class="prefGroup"><label>' + ru('При запуске','On startup') +
         '<select id="startScope"><option value="shared">' + ru('Общее','Shared') +
-        '</option><option value="private">' + ru('Только личное','Private only') + '</option></select></label></div>' : '') +
+        '</option><option value="private">' + ru('Только личное','Private only') + '</option></select></label></div>' : '') + '</div>' +
       '<div class="prefGroup"><label><input type="checkbox" role="switch" id="alerts">' +
       ru('Напоминания', 'Reminders') +
       '</label>' +
@@ -2343,7 +2339,8 @@ function settings() {
       '</small></details></div></div>'
   )
   sheetRoute(settings)
-  $('#accountHome').onclick = accountHome
+  quickProfile()
+  googleAccess()
   if (family) {
     const start = $('#startScope')
     start.value = localStorage.getItem('remiby.startPrivate') === 'yes' ? 'private' : 'shared'
@@ -2470,6 +2467,7 @@ document.onvisibilitychange = () => {
 }
 view()
 startFamily()
+if(!family && location.search==='?account')settings()
 tick()
 setInterval(tick, 2000)
 setInterval(() => {

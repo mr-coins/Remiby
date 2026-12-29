@@ -4,8 +4,8 @@ import {drizzle} from 'drizzle-orm/d1'
 import {env} from 'cloudflare:workers'
 const getDb=()=>drizzle(env.DB)
 import {families as F} from './worker-schema'
-import {accounts as A,sessions as S,members as M,attempts as T} from './worker-schema'
-import {hash,compare,truncates} from 'bcryptjs'
+import {sessions as S,members as M,attempts as T} from './worker-schema'
+import {googleSession,authSchema} from './ai-auth.js'
 import {gt,sql} from 'drizzle-orm'
 const reply=(value:unknown,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'no-store'}})
 const uuid=()=>crypto.randomUUID()
@@ -23,15 +23,19 @@ function clean(rows:any[],tasks:boolean){
 async function POST(req:Request){
  if(req.headers.get('x-remiby')!=='1'||req.headers.get('sec-fetch-site')==='cross-site')return reply({},403)
  const b=await req.json() as any
- if(b.op==='storage')return reply({client:process.env.DRIVE_CLIENT_ID||''})
+ const client=process.env.GOOGLE_CLIENT_ID||process.env.DRIVE_CLIENT_ID||''
  const db=getDb(),guest=typeof b.invite==='string'
  const token=req.headers.get('cookie')?.match(/(?:^|; *)__Host-remiby=([a-f0-9-]+)/)?.[1]||''
  const session=(id:string)=>Response.json({ok:true},{headers:{'Cache-Control':'no-store','Set-Cookie':'__Host-remiby='+id+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age='+(id?31536000:0)}})
  const current=(await db.select().from(S).where(and(eq(S.token,token),gt(S.expires,Date.now()))))[0]?.owner
  if(b.op==='accountStatus'){
- const account=current?await env.DB.prepare('SELECT email FROM accounts WHERE owner=?').bind(current).first():null
- const hasList=!!(account&&await env.DB.prepare('SELECT 1 FROM families WHERE owner=?').bind(current).first())
- return reply({email:account?.email||'',hasList})
+ const subject=current?await env.DB.prepare('SELECT subject FROM google_accounts WHERE id=?').bind(current).first('subject'):null
+ const hasList=!!(subject&&await env.DB.prepare('SELECT 1 FROM families WHERE owner=?').bind(current).first())
+ return reply({client,subject,hasList})
+ }
+ if(b.op==='google'){
+ if(!['start','login'].includes(b.action))return reply({},400)
+ return googleSession(req,env.DB,client,b,undefined,current||null)
  }
  if(b.op==='start'){
  if(current)return reply({ok:true})
@@ -56,26 +60,7 @@ async function POST(req:Request){
  return reply({key})
  }
  if(b.op==='logout'){await db.delete(S).where(eq(S.token,token));return session('')}
- if(['login','register'].includes(b.op)){
- const email=String(b.email||'').trim().toLowerCase(),pw=b.password
- const id=(req.headers.get('cf-connecting-ip')||email).slice(0,254)+'/'+Math.floor(Date.now()/600000)
- const [limit]=await db.insert(T).values({id,count:1}).onConflictDoUpdate({target:T.id,set:{count:sql`${T.count}+1`}}).returning()
- if(limit.count>15)return reply({},429)
- let owner:string
- if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)||email.length>254||typeof pw!=='string'||pw.length<12||truncates(pw))return reply({},400)
- if(b.op==='register'){
- owner=current?.startsWith('device:')&&!(await db.select().from(A).where(eq(A.owner,current))).length?current:uuid()
- const rows=await db.insert(A).values({email,owner,hash:await hash(pw,10)}).onConflictDoNothing().returning({owner:A.owner})
- if(!rows.length)return reply({},409)
- }else{
- const [account]=await db.select().from(A).where(eq(A.email,email))
- if(!account||!await compare(pw,account.hash))return reply({},401)
- owner=account.owner
- }
- const key=uuid()
- await db.insert(S).values({token:key,owner,expires:Date.now()+2592000000})
- return session(key)
- }
+ if(['login','register'].includes(b.op))return reply({},410)
  const [member]=guest?await db.select().from(M).where(eq(M.token,b.invite)):[]
  if(guest&&['spaces','newSpace'].includes(b.op))return reply({},403)
  if(!guest&&current&&b.op==='spaces'){
@@ -224,7 +209,7 @@ async function POST(req:Request){
  return reply({rev:b.rev+1})
  }
  const members=guest?undefined:await db.select({id:M.publicId,name:M.name,token:M.publicId,finish:M.finish,scope:M.scope,edit:M.editing,remove:M.deleting,device:M.device,joined:M.joined,avatar:M.avatar}).from(M).where(eq(M.owner,owner))
- const registered=!guest&&(!current!.startsWith('device:')||(await db.select({owner:A.owner}).from(A).where(eq(A.owner,current!))).length>0)
+ const registered=!guest&&!!await env.DB.prepare('SELECT 1 FROM google_accounts WHERE id=?').bind(current).first()
  const data=family.revision===b.rev&&(!guest||(b.scope||'both')===scope)?undefined:JSON.parse(family.payload)
  if(data)for(const k of ['tasks','goods'])if(!visible(k))data[k]=[]
  const hostProfile=await env.DB.prepare('SELECT name,avatar FROM remiby_profiles WHERE owner=?').bind(owner).first()||{name:'',avatar:0}
@@ -232,13 +217,13 @@ async function POST(req:Request){
  return reply({spaceName,hostProfile,offer:guest?hand?.recipient===self:hand?.recipient||null,self,roster:roster.map(({id,name,avatar})=>({id,name,avatar})),registered,rights,members,code:guest?undefined:family.code,label:roster.find(m=>m.id===self)?.name,finish:!guest||!!member.finish,rev:family.revision,data})
 }
 const schema=[
+ ...authSchema,
  "CREATE TABLE IF NOT EXISTS remiby_profiles(owner TEXT PRIMARY KEY,name TEXT NOT NULL,avatar INTEGER NOT NULL)",
  "CREATE TABLE IF NOT EXISTS remiby_spaces(id TEXT PRIMARY KEY,host TEXT NOT NULL,name TEXT NOT NULL COLLATE NOCASE,created INTEGER NOT NULL,UNIQUE(host,name))",
  "CREATE TABLE IF NOT EXISTS remiby_transfers(owner TEXT PRIMARY KEY,recipient TEXT NOT NULL,expires INTEGER NOT NULL)",
  "CREATE TABLE IF NOT EXISTS families(owner TEXT PRIMARY KEY,code TEXT UNIQUE NOT NULL,revision INTEGER NOT NULL DEFAULT 0,payload TEXT NOT NULL DEFAULT '{\"tasks\":[],\"goods\":[]}')",
  "CREATE TABLE IF NOT EXISTS accounts(email TEXT PRIMARY KEY,owner TEXT NOT NULL UNIQUE,hash TEXT NOT NULL)",
  "CREATE TABLE IF NOT EXISTS attempts(id TEXT PRIMARY KEY,count INTEGER NOT NULL)",
- "CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,owner TEXT NOT NULL,expires INTEGER NOT NULL)",
  "CREATE TABLE IF NOT EXISTS members(token TEXT PRIMARY KEY,owner TEXT NOT NULL,name TEXT NOT NULL,finish INTEGER NOT NULL DEFAULT 0,public_id TEXT NOT NULL UNIQUE,device TEXT NOT NULL DEFAULT '',joined INTEGER NOT NULL DEFAULT 0,avatar INTEGER NOT NULL DEFAULT 0,scope TEXT NOT NULL DEFAULT 'both',editing INTEGER NOT NULL DEFAULT 0,deleting INTEGER NOT NULL DEFAULT 0)",
  "CREATE INDEX IF NOT EXISTS people_by_owner ON members(owner)"
 ]
@@ -246,7 +231,7 @@ let ready:Promise<unknown>|undefined
 export default {
  async fetch(request:Request){
  const url=new URL(request.url)
- if(url.pathname==='/account')return env.ASSETS.fetch(new Request(new URL('/account-form',url)))
+ if(url.pathname==='/account')return Response.redirect(new URL('/?account',url).href,302)
  if(url.pathname==='/plan')return planRequest(request,url)
  if(url.pathname!=='/api')return env.ASSETS.fetch(request)
  if(request.method!=='POST')return reply({},405)

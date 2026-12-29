@@ -23,6 +23,7 @@ let invite = null,
   dirty = false,
   connected = false
 let base = { tasks: [], goods: [] }
+let changingHome=false
 const family = ['/family', '/family.html', '/family/'].includes(location.pathname)
 let space = family ? sessionStorage.getItem('remiby.space') || '' : ''
 let spaceName = '', hostProfile = { name:'', avatar:0 }
@@ -157,6 +158,7 @@ async function sync(rotate = false) {
       }
     }
     connected = true
+    showStartup('ready')
     localStorage.setItem('remiby.home', invite ? 'guest' : 'owner')
     if (pendingInvite && !dirty) {
       const fresh = pendingInvite === 'created'
@@ -167,6 +169,7 @@ async function sync(rotate = false) {
     $('.intro').inert = false
     setStatus(dirty ? ru('Сохраняю…', 'Saving…') : ru('Синхронизировано', 'Synced'))
   } catch (e) {
+    if(!connected)showStartup(['401','403'].includes(e.message)?'denied':'error')
     if (invite && dirty && ['403', '412'].includes(e.message)) {
       dirty = false
       rev = -1
@@ -180,6 +183,7 @@ async function sync(rotate = false) {
       location.replace('/family#own')
     } else if (['401', '403'].includes(e.message)) {
       connected = false
+      showStartup('denied')
       db.tasks = []
       db.goods = []
       dirty = false
@@ -193,8 +197,26 @@ async function sync(rotate = false) {
     busySync = false
   }
 }
+function showStartup(state) {
+  const panel=$('#startup'),retry=panel.querySelector('button')
+  panel.hidden=state==='ready'
+  $('main').inert=!panel.hidden
+  $('main').setAttribute('aria-busy',String(state==='loading'))
+  if(panel.hidden)return
+  panel.querySelector('.loader').hidden=state!=='loading'
+  panel.querySelector('span').textContent=state==='loading'?ru('Загружаем списки…','Loading lists…'):
+    state==='denied'?ru('Нет доступа к списку','List unavailable'):ru('Не удалось загрузить списки','Could not load lists')
+  retry.hidden=state==='loading'
+  retry.textContent=state==='denied'?ru('Открыть личное','Open private list'):ru('Повторить','Retry')
+  retry.onclick=()=>{
+    if(state==='denied'){location.assign('/?personal');return}
+    showStartup('loading')
+    sync()
+  }
+}
 function startFamily() {
-  if (!family) return
+  if (!family) {if(!changingHome)showStartup('ready'); return}
+  showStartup('loading')
   $('.fixedTop').insertAdjacentHTML(
     'beforeend',
     '<div class="familyBar" hidden><small id="syncStatus" role="status"></small></div>'
@@ -244,7 +266,7 @@ function startFamily() {
         actionButton('joinList', ru('Присоединиться', 'Join list'), 'primary') +
         '</div>'
     )
-    const selected = bindRoles(0, localStorage.getItem('remiby.nickname') || '')
+    const selected = bindRoles(localAvatar(), localStorage.getItem('remiby.nickname') || '')
     $('#joinList').onclick = () => {
       joining = selected()
       const nickname = $('#memberName').value.trim()
@@ -288,9 +310,9 @@ if (
   navigator.onLine
 ) {
   const home = localStorage.getItem('remiby.home')
-  if (home === 'guest' && sessionStorage.getItem(inviteKey)) location.replace('/family')
+  if (home === 'guest' && sessionStorage.getItem(inviteKey)) {changingHome=true;location.replace('/family')}
   else if (home === 'owner' || localStorage.getItem('remiby.shared') === 'yes')
-    location.replace('https://remiby.stenya61.workers.dev/family#own')
+    {changingHome=true;location.replace('https://remiby.stenya61.workers.dev/family#own')}
 }
 const familyOrigin =
   location.hostname === 'mr-coins.github.io' ? 'https://remiby.stenya61.workers.dev' : location.origin
@@ -356,7 +378,9 @@ const faceNames = () =>
 const roleSets = () => [
   [ru('Семья', 'Family'), [3, 4, 1, 2, 5, 6, 7, 12], 'M3 10 12 3l9 7v10H3zM9 20v-7h6v7'],
   [ru('Друзья', 'Friends'), [11, 13, 14, 15], 'M12 20 4 12C-2 5 7 0 12 7c5-7 14-2 8 5Z'],
-  [ru('Работа и учёба', 'Work and study'), [8, 16, 9, 10], 'M3 7h18v13H3zM8 7V4h8v3M3 12q9 4 18 0M12 12v3']
+  [ru('Учёба', 'Study'), [9,10], 'M2 9l10-5 10 5-10 5zM6 12v5q6 4 12 0v-5M22 9v7'],
+  [ru('Другое','Other'), [0], 'M12 5v14M5 12h14'],
+  [ru('Работа', 'Work'), [8,16], 'M3 7h18v13H3zM8 7V4h8v3M3 12q9 4 18 0M12 12v3']
 ]
 const lineArt = path =>
   '<svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="' +
@@ -454,7 +478,7 @@ function bindRoles(initial = 0, name = '') {
     .map(
       ([title, ids, path], i) =>
         '<details ' +
-        (ids.includes(initial) || (!initial && !i) ? 'open' : '') +
+        ((initial ? ids.includes(initial) : !i) ? 'open' : '') +
         '><summary>' +
         lineArt(path) +
         title +
@@ -785,6 +809,22 @@ async function spaceMenu(){
       modal(ru('Новый список','New list'),'<form class="spaceMenu" id="spaceForm"><input required maxlength="40" aria-label="'+ru('Название','Name')+'" placeholder="'+ru('Например, друзья','For example, friends')+'"><button class="primary">'+ru('Создать','Create')+'</button><small role="alert"></small></form>')
       sheetRoute(settings,spaceMenu,()=>$('#newSpace')?.click())
       const form=$('#spaceForm'), field=form.querySelector('input'), submit=form.querySelector('button')
+      const presets=document.createElement('div')
+      presets.className='spacePresets'
+      const names=[ru('Друзья','Friends'),ru('Работа','Work'),ru('Учёба','Study'),ru('Другое','Other')]
+      names.forEach((name,i)=>{
+        const button=document.createElement('button')
+        button.type='button'
+        button.textContent=name
+        button.onclick=()=>{
+          field.value=i===3?'':name
+          if(i===3)field.focus()
+          for(const b of presets.children)b.setAttribute('aria-pressed',String(b===button))
+        }
+        presets.append(button)
+      })
+      field.before(presets)
+      field.oninput=()=>{for(const b of presets.children)b.removeAttribute('aria-pressed')}
       form.onsubmit=async e=>{
         e.preventDefault()
         const name=field.value.trim()
@@ -831,4 +871,57 @@ function editSelf(profile,path) {
       button.textContent=ru('Повторить','Retry')
     }
   }
+}
+
+function localAvatar(){
+ const n=Number(localStorage.getItem('remiby.avatar'))
+ return Number.isInteger(n)&&n>=0&&n<faces.length?n:0
+}
+function quickProfile(){
+ const root=$('#quickProfile')
+ const live=family && connected
+ const member=live && (invite?roster.find(m=>m.id===selfId):hostProfile)
+ const names=faceNames()
+ let avatar=member?member.avatar:localAvatar()
+ let name=member?member.name:localStorage.getItem('remiby.nickname')||''
+ if(name===names[avatar])name=''
+ root.innerHTML='<div class="profileLine"><span class="currentFace"></span><input autocomplete="off" maxlength="50" aria-label="'+ru('Имя','Name')+'" placeholder="'+ru('Ваше имя','Your name')+'"></div>'+
+ '<div class="roleStrip" role="group" aria-label="'+ru('Кто вы?','Your role')+'">'+[1,2,3,4,5,6,7,12,11,13,8,16,9,10,14,15,0].map(i=>'<button data-face="'+i+'">'+portrait(i)+'<span>'+names[i]+'</span></button>').join('')+'</div><small role="status"></small>'
+ const field=root.querySelector('input'),strip=root.querySelector('.roleStrip'),status=root.querySelector('small')
+ field.value=name
+ function paint(){
+   root.querySelector('.currentFace').innerHTML=portrait(avatar)
+   field.placeholder=avatar?names[avatar]:ru('Ваше имя','Your name')
+   for(const b of strip.children)b.setAttribute('aria-pressed',String(avatar!==0 && Number(b.dataset.face)===avatar))
+ }
+ paint()
+ const chosen=strip.querySelector('[aria-pressed=true]')
+ if(chosen)strip.scrollLeft=Math.max(0,chosen.offsetLeft-strip.offsetLeft-12)
+ let serial=Promise.resolve()
+ function save(){
+   const nickname=field.value.trim()
+   const value={avatar,name:nickname || (avatar?names[avatar]:'')}
+   status.textContent=''
+   serial=serial.then(async()=>{
+     if(live){
+       const out=await request('myProfile',value)
+       hostProfile=out.hostProfile
+       roster=out.roster
+       label=out.label
+       render()
+     }
+     localStorage.setItem('remiby.nickname',nickname)
+     localStorage.setItem('remiby.avatar',String(value.avatar))
+   }).catch(()=>{status.textContent=ru('Не удалось сохранить профиль','Could not save profile')})
+ }
+ field.onchange=save
+ field.onkeydown=e=>{if(e.key==='Enter')field.blur()}
+ strip.onclick=e=>{
+   const button=e.target.closest('[data-face]')
+   if(!button)return
+   const next=Number(button.dataset.face)
+   avatar=avatar===next?0:next
+   paint()
+   save()
+ }
 }

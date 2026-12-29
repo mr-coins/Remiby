@@ -825,19 +825,26 @@ body[data-list-tone="5"] { --group-ink:#258797 }
 .dialogAction:has(.destination) #save { width:auto; flex:1 }
 .dialogAction .destination { display:flex; flex:0 1 auto; gap:6px; max-width:42%; align-items:center; min-height:49px; font-size:14px; padding:0 12px; color:var(--group-ink); background:color-mix(in srgb,var(--group-ink) 10%,var(--surface)); box-shadow:none }
 .dialogAction .destination span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
-.dialogAction .destination svg,.accountLinks svg { flex:none; width:19px; height:19px }
+.dialogAction .destination svg { flex:none; width:19px; height:19px }
 .dialogAction .destination[aria-pressed=true] { color:var(--ink); background:var(--soft); box-shadow:none }
-.accountLinks { border-radius:18px; background:var(--soft); padding-inline:13px }
-#content .accountLinks button.familyOption { padding:14px 0; color:var(--ink); border:0; background:none; box-shadow:none; border-radius:0 }
-#content .accountLinks button+button { border-top:1px solid var(--line) }
-.accountLinks button span { flex:1 }
-.accountLinks svg:first-child { color:var(--accent) }
-.accountLinks svg:last-child { color:var(--dim) }
-.accountPane,.driveInfo { display:grid; gap:9px; overflow-wrap:anywhere }
-.driveInfo { padding-top:16px; border-top:1px solid var(--line) }
-.accountPane .wide,.accountPane .selfCard { margin:0 }
-.accountPane input { display:block; width:100%; min-height:48px; margin:6px 0 }
-.accountInfo summary { font-size:14px; color:var(--dim); padding:12px 0 }
-.accountInfo p { font-size:14px; line-height:1.45; color:var(--dim); margin:0 0 12px }
+
+.preferences,.profileBlock,.sharingBlock,#quickProfile,#googleAccess { min-width:0; max-width:100% }
+.preferences { grid-template-columns:minmax(0,1fr) }
+.profileBlock h3,.sharingBlock h3 { margin:0 0 12px; font-size:16px; font-weight:650; letter-spacing:-.3px }
+.profileLine,.driveLine { display:flex; align-items:center; gap:12px }
+.profileLine .currentFace,.currentFace svg { width:48px; height:48px; display:block; flex:none }
+.profileLine input { flex:1; min-width:0; margin:0; padding:12px }
+.roleStrip { display:flex; overflow-x:auto; scroll-snap-type:x proximity; gap:5px; padding:12px 0 2px; scrollbar-width:none; overscroll-behavior-inline:contain }
+#content .roleStrip button { flex:0 0 64px; padding:7px 0; display:flex; flex-direction:column; gap:5px; align-items:center; background:transparent; color:var(--dim); font-size:12px; min-height:66px; scroll-snap-align:start; box-shadow:none }
+.roleStrip svg.portrait { width:32px; height:32px }
+#content .roleStrip button[aria-pressed=true] { color:var(--accent); background:var(--accent-bg) }
+.sharingBlock { border-top:1px solid var(--line); padding-top:16px }
+.sharingBlock .familyOption svg { width:20px; height:20px; color:var(--accent) }
+.sharingBlock .familyOption span { flex:1 }
+.sharingBlock .prefGroup { border:0 }
+.spacePresets { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }
+.spacePresets button { min-height:44px }
+#googleAccess:not(:empty) { display:grid; gap:10px; margin-top:12px }
+#googleAccess:empty,#quickProfile small:empty { display:none }
 #connectDrive:disabled { opacity:1; color:var(--dim) }
 #previewTone { color:var(--accent); background:var(--accent-bg) }

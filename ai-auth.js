@@ -1,7 +1,7 @@
 import { createRemoteJWKSet, jwtVerify } from 'jose'
 
 const keys = createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs'))
-const sessionName = '__Host-remiby-ai'
+const sessionName = '__Host-remiby'
 const challengeName = '__Host-remiby-nonce'
 const cookie = (req, name) =>
   req.headers
@@ -18,27 +18,27 @@ function result(body, status = 200, cookies = []) {
 }
 
 export const authSchema = [
-  'CREATE TABLE IF NOT EXISTS ai_users(id TEXT PRIMARY KEY, subject TEXT UNIQUE NOT NULL, created INTEGER NOT NULL)',
-  'CREATE TABLE IF NOT EXISTS ai_sessions(token TEXT PRIMARY KEY, uid TEXT NOT NULL, expires INTEGER NOT NULL)',
-  'CREATE INDEX IF NOT EXISTS ai_expiry ON ai_sessions(expires)'
+  'CREATE TABLE IF NOT EXISTS google_accounts(id TEXT PRIMARY KEY, subject TEXT UNIQUE NOT NULL, created INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, owner TEXT NOT NULL, expires INTEGER NOT NULL)',
+  'CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires)'
 ]
 
-export async function aiUser(req, db) {
+export async function sessionOwner(req, db) {
   const token = cookie(req, sessionName)
   return (
     token &&
-    db.prepare('SELECT uid FROM ai_sessions WHERE token=? AND expires>?').bind(token, Date.now()).first('uid')
+    db.prepare('SELECT owner FROM sessions WHERE token=? AND expires>?').bind(token, Date.now()).first('owner')
   )
 }
 
-export async function aiSession(req, db, audience, body, resolver = keys) {
-  if (!audience) return result({ enabled: false })
+export async function googleSession(req, db, audience, body, resolver = keys, owner = null) {
+  if (!audience) return result({ enabled: false },503)
   const token = cookie(req, sessionName)
   if (body.action === 'logout') {
-    await db.prepare('DELETE FROM ai_sessions WHERE token=?').bind(token).run()
+    await db.prepare('DELETE FROM sessions WHERE token=?').bind(token).run()
     return result({ enabled: true }, 200, [set(sessionName, '', 0), set(challengeName, '', 0)])
   }
-  if (body.action === 'status') return result({ enabled: true, active: !!(await aiUser(req, db)) })
+  if (body.action === 'status') return result({ enabled: true, active: !!(await sessionOwner(req, db)) })
   if (body.action === 'start') {
     const nonce = crypto.randomUUID()
     return result({ client: audience, nonce }, 200, [set(challengeName, nonce, 300)])
@@ -66,17 +66,20 @@ export async function aiSession(req, db, audience, body, resolver = keys) {
   } catch {
     return result({}, 401)
   }
+  const known = await db.prepare('SELECT id FROM google_accounts WHERE subject=?').bind(subject).first('id')
+  if(owner && known && known!==owner && await db.prepare('SELECT owner FROM families WHERE owner=?').bind(owner).first('owner'))return result({},409)
+  if(owner && await db.prepare('SELECT subject FROM google_accounts WHERE id=?').bind(owner).first('subject') && known!==owner)return result({},409)
   const key = crypto.randomUUID(),
     now = Date.now(),
     age = 30 * 86400
   await db.batch([
-    db.prepare('DELETE FROM ai_sessions WHERE expires<=?').bind(now),
-    db.prepare('DELETE FROM ai_sessions WHERE token=?').bind(token),
+    db.prepare('DELETE FROM sessions WHERE expires<=?').bind(now),
+    db.prepare('DELETE FROM sessions WHERE token=?').bind(token),
     db
-      .prepare('INSERT INTO ai_users VALUES(?,?,?) ON CONFLICT(subject) DO NOTHING')
-      .bind(crypto.randomUUID(), subject, now),
+      .prepare('INSERT INTO google_accounts VALUES(?,?,?) ON CONFLICT(subject) DO NOTHING')
+      .bind(known || owner || crypto.randomUUID(), subject, now),
     db
-      .prepare('INSERT INTO ai_sessions SELECT ?,id,? FROM ai_users WHERE subject=?')
+      .prepare('INSERT INTO sessions SELECT ?,id,? FROM google_accounts WHERE subject=?')
       .bind(key, now + age * 1000, subject)
   ])
   return result({ enabled: true, active: true }, 200, [set(sessionName, key, age), set(challengeName, '', 0)])

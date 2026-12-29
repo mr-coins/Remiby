@@ -290,10 +290,10 @@ test('Server rejects guessed quantities and advance alerts', async () => {
   assert.equal(explicit[1].lead, 15)
 })
 
-test('AI identity stays stable across sessions and rejects invalid credentials', async () => {
+test('Google identity stays stable across sessions and rejects invalid credentials', async () => {
   const { DatabaseSync } = await import('node:sqlite')
   const { SignJWT, generateKeyPair } = await import('jose')
-  const { authSchema, aiSession, aiUser } = await import('./ai-auth.js')
+  const { authSchema, googleSession, sessionOwner } = await import('./ai-auth.js')
   const sql = new DatabaseSync(':memory:')
   authSchema.forEach((s) => sql.exec(s))
   const db = {
@@ -308,7 +308,7 @@ test('AI identity stays stable across sessions and rejects invalid credentials',
   const { publicKey, privateKey } = await generateKeyPair('RS256')
   const req = (cookie) => new Request('https://example.com/api', { headers: { cookie } })
   const call = (cookie, action, credential) =>
-    aiSession(req(cookie), db, 'client', { action, credential }, publicKey)
+    googleSession(req(cookie), db, 'client', { action, credential }, publicKey)
   const start = await call('', 'start')
   const { nonce } = await start.json()
   const challenge = start.headers.get('set-cookie').split(';')[0]
@@ -335,14 +335,14 @@ test('AI identity stays stable across sessions and rejects invalid credentials',
   }
   const one = await session(),
     two = await session()
-  const user = await aiUser(req(one), db)
+  const user = await sessionOwner(req(one), db)
   assert.ok(user)
-  assert.equal(await aiUser(req(two), db), user)
+  assert.equal(await sessionOwner(req(two), db), user)
   await call(one, 'logout')
-  assert.ok(!(await aiUser(req(one), db)))
-  assert.equal(await aiUser(req(two), db), user)
-  sql.exec('UPDATE ai_sessions SET expires=0')
-  assert.ok(!(await aiUser(req(two), db)))
+  assert.ok(!(await sessionOwner(req(one), db)))
+  assert.equal(await sessionOwner(req(two), db), user)
+  sql.exec('UPDATE sessions SET expires=0')
+  assert.ok(!(await sessionOwner(req(two), db)))
   sql.close()
 })
 
