@@ -99,7 +99,12 @@ function planInstructions(now) {
     'Distinguish an explicit alert from a flexible task on the same day. Early morning means 07:00 unless specified. ' +
     'For a flexible day use signal off and a reasonable daytime estimate. Keep preparations before their event. ' +
     'If supplies are required before an activity, use event:true on its reminder and identical group on all related goods. ' +
-    'Never assign a recipient as the person responsible. Never perform a destructive operation based on a guess.'
+    'Never assign a recipient as the person responsible. Never perform a destructive operation based on a guess. ' +
+    'Minimal output. If no quantity was dictated OMIT qty. No default unit, volume or count. ' +
+    'OMIT lead unless the speaker explicitly asked for an advance alert. Every reminder needs a complete at. ' +
+    'Continue the day across sequential actions, schedule flexible actions silently. Example: ' +
+    '“Завтра утром напомни позвонить, потом забрать заказ” -> ' +
+    '{"items":[{"kind":"reminder","name":"Позвонить","at":"<tomorrow>T09:00"},{"kind":"reminder","name":"Забрать заказ","at":"<tomorrow>T09:30","signal":"off"}]}. Replace <tomorrow> with the actual date.'
   return instruction
 }
 export async function createPlan(env, text, now, signal) {
@@ -125,5 +130,12 @@ export async function createPlan(env, text, now, signal) {
   }
   if (!Array.isArray(parsed?.items) || !parsed.items.length || parsed.items.length > 150)
     throw Error('Invalid plan')
+  // Do not invent an advance alarm or a default quantity in an unquantified request.
+  const mentionsLead = /(?:^|\s)(?:за\s+[^,;.!?]{0,28}(?:мин|час|день|сутк|полчас)|заранее|раньше на|before|in advance|early by)|\b(?:minutes?|hours?|days?)\s+(?:early|before)/iu.test(text)
+  const quantified = /\d|(?:^|\s)(?:один\p{L}*|двенадцать|тринадцать|четырнадцать|семнадцать|восемнадцать|девятнадцать|двадцать|тридцать|сорок|сто|тысяч\p{L}*|одн[уао]|дв[ае]|три|четыре|пят\p{L}*|шест\p{L}*|семь|восемь|девять|десят\p{L}*|пару|пары|пол\p{L}*|литр\p{L}*|килограмм\p{L}*|пачк\p{L}*|упаковк\p{L}*|бутылк\p{L}*|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|hundred|dozen|pair|half)(?!\p{L})/iu.test(text)
+  for (const item of parsed.items) {
+    if (!mentionsLead && item.lead > 0) delete item.lead
+    if (!quantified && item.kind === 'good' && /^\s*\d/.test(String(item.qty))) delete item.qty
+  }
   return { items: parsed.items }
 }

@@ -266,3 +266,15 @@ test('Anonymous planner uses server inference without keys or family data', asyn
   assert.equal(plan.items[0].name, 'Rice')
   assert.doesNotMatch(source, /personalKey|aiSettings|geminiEndpoint|OpenRouter/)
 })
+
+test('Server rejects guessed quantities and advance alerts', async () => {
+  const {createPlan}=await import('./plan-service.js')
+  const env={AI:{run:async()=>({response:{items:[{kind:'good',name:'Вода',qty:'1 л'},{kind:'reminder',name:'Встреча',lead:15}]}})}}
+  const parse=async text=>(await createPlan(env,text,'2030-02-02T10:00')).items
+  const implicit=await parse('Купить воду и напомнить про встречу')
+  assert.equal(implicit[0].qty,undefined)
+  assert.equal(implicit[1].lead,undefined)
+  const explicit=await parse('Купить литр воды и напомнить за 15 минут до встречи')
+  assert.equal(explicit[0].qty,'1 л')
+  assert.equal(explicit[1].lead,15)
+})
