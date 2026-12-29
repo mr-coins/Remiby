@@ -1,14 +1,14 @@
 // Cache the app shell only. Invitations, API responses and OAuth parameters are never cache keys.
-const key = 'remiby-v32'
+const key = 'remiby-v33'
 const root = self.registration.scope
-const scripts = ['core', 'groceries', 'cloud', 'planner', 'sharing', 'app']
+const scripts = ['core', 'groceries', 'storage', 'cloud', 'planner', 'sharing', 'app']
 const assets = [
   './',
   './app.webmanifest',
   './192.png',
   './512.png',
-  './style.css?v=32',
-  ...scripts.map(name => './' + name + '.js?v=32')
+  './style.css?v=33',
+  ...scripts.map(name => './' + name + '.js?v=33')
 ]
 if (new URL(root).pathname === '/') assets.push('./family')
 const shell = new Map(assets.map(path => [new URL(path, root).pathname, new URL(path, root).href]))
@@ -42,7 +42,7 @@ self.addEventListener('fetch', e => {
     (async () => {
       const cache = await caches.open(key)
       const cached = await cache.match(canonical)
-      if (cached && url.search === '?v=32' && new URL(canonical).search === url.search) return cached
+      if (cached && url.search === '?v=33' && new URL(canonical).search === url.search) return cached
       try {
         const response = await fetch(e.request, { cache: 'no-cache' })
         if (!response.ok && response.status >= 500 && cached) return cached

@@ -257,10 +257,6 @@ function openPlan(value = '') {
         items = await planDraft(text, abort.signal)
       } catch (error) {
         if (!field.isConnected || abort.signal.aborted) return
-        if (error.status === 401) {
-          abort.abort()
-          return beginPlan(text)
-        }
         offline.hidden = false
         info.textContent =
           error.status === 429

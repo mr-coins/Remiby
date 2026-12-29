@@ -25,10 +25,14 @@ let invite = null,
   connected = false
 let base = { tasks: [], goods: [] }
 const family = ['/family', '/family.html', '/family/'].includes(location.pathname)
+let space = family ? sessionStorage.getItem('remiby.space') || '' : ''
+let spaceName = ''
 if (family) {
   const fragment = location.hash.slice(1)
   if (fragment === 'own' || fragment === 'import' || fragment === 'manage') {
-    pendingInvite = fragment === 'manage'
+    if (fragment === 'manage' || fragment === 'import' || location.search.includes('accepted')) sessionStorage.removeItem('remiby.space')
+    space = sessionStorage.getItem('remiby.space') || ''
+    pendingInvite = fragment === 'manage' || location.search.includes('switch=')
     importing = fragment === 'import'
     sessionStorage.removeItem(inviteKey)
     history.replaceState(null, '', '/family')
@@ -54,7 +58,7 @@ async function request(op, extra = {}) {
     method: 'POST',
     cache: 'no-store',
     headers: { 'Content-Type': 'application/json', 'x-remiby': '1' },
-    body: JSON.stringify({ op, invite, rev, scope: access.scope, ...extra }),
+    body: JSON.stringify({ op, space, invite, rev, scope: access.scope, ...extra }),
     signal: AbortSignal.timeout(12000)
   })
   if (!response.ok) throw Error(String(response.status))
@@ -72,6 +76,10 @@ async function sync(rotate = false) {
         const saved = 'remiby.member.' + link
         const known = localStorage.getItem(saved)
         const result = known ? { key: known } : await request('join', { link, ...joining })
+        if (result.self) {
+          space = result.space || ''
+          sessionStorage.setItem('remiby.space',space)
+        }
         joining = null
         invite = result.key || null
         if (invite) {
@@ -98,6 +106,7 @@ async function sync(rotate = false) {
         dirty = false
       }
       if (res.data && dialog.open && !$('#share')) return
+      spaceName = res.spaceName || ru('Семья','Family')
       access = res.rights
       document.body.dataset.scope = access.scope
       if (
@@ -112,7 +121,7 @@ async function sync(rotate = false) {
       selfId = res.self
       roster = res.roster || []
       if (!filterKey) {
-        filterKey = 'remiby.filters.' + selfId
+        filterKey = 'remiby.filters.' + (invite ? '' : space) + selfId
         try {
           const prefs = JSON.parse(localStorage.getItem(filterKey) || '{}')
           for (const k of sections) setSection(k, prefs[k])
@@ -175,6 +184,9 @@ async function sync(rotate = false) {
     } else if (e.message === '409') {
       rev = -1
       setStatus(ru('Объединяю изменения…', 'Merging…'))
+    } else if (!invite && space && !dirty && ['401','403'].includes(e.message)) {
+      sessionStorage.removeItem('remiby.space')
+      location.replace('/family#own')
     } else if (['401', '403'].includes(e.message)) {
       connected = false
       db.tasks = []
@@ -570,7 +582,7 @@ const actionButton = (id, title, cls = '') =>
 function personalFamily() {
   const known = localStorage.getItem('remiby.shared') === 'yes'
   modal(
-    ru('Участники и доступ', 'Members & access'),
+    ru('Семья и общий доступ', 'Family & sharing'),
     '<div class="setup"><div class="groupIcon">' +
       familyIcon +
       '</div><p>' +
@@ -736,12 +748,12 @@ function memberCard(m) {
 }
 function familyMenu(fresh = false) {
   const host = connected && !invite && code
-  const title = ru('Участники и доступ', 'Members & access')
+  const title = spaceName || ru('Семья и общий доступ', 'Family & sharing')
   let body = ''
   if (host) {
     body =
       '<small>' +
-      ru('Владелец · Вы', 'Owner · You') +
+      ru('Пригласить участников', 'Invite members') +
       '</small>' +
       sharePanel() +
       (members.length ? '<h3>' + ru('Участники', 'Members') + ' · ' + members.length + '</h3>' : '') +
@@ -840,4 +852,50 @@ function familyMenu(fresh = false) {
   content
     .querySelectorAll('[data-member]')
     .forEach(b => (b.onclick = () => memberCard(members[Number(b.dataset.member)])))
+}
+
+async function spaceMenu(){
+  modal(ru('Семья и общий доступ','Family & sharing'),'<div class="spaceMenu" id="spaces"></div>')
+  const root=$('#spaces')
+  const choose=id=>{
+    if(dirty) return toast(ru('Идёт сохранение','Saving changes'))
+    sessionStorage.setItem('remiby.space',id)
+    location.replace('/family?switch='+Date.now()+'#own')
+  }
+  const row=({id,name})=>{
+    const button=document.createElement('button')
+    button.setAttribute('aria-current',String(space===id))
+    button.innerHTML=scopeGlyph(0)+'<span>'+escapeHTML(name)+'</span>'+chevron
+    button.onclick=()=>space===id?familyMenu():choose(id)
+    root.append(button)
+  }
+  row({id:'',name:ru('Семья','Family')})
+  try {
+    const {spaces}=await request('spaces')
+    if(!root.isConnected)return
+    spaces.forEach(row)
+    root.insertAdjacentHTML('beforeend',actionButton('newSpace',icon('plus')+ru('Создать список','Create list')))
+    $('#newSpace').onclick=()=>{
+      modal(ru('Новый список','New list'),'<form class="spaceMenu" id="spaceForm"><input required maxlength="40" aria-label="'+ru('Название','Name')+'" placeholder="'+ru('Например, друзья','For example, friends')+'"><button class="primary">'+ru('Создать','Create')+'</button><small role="alert"></small></form>')
+      const form=$('#spaceForm'), field=form.querySelector('input'), submit=form.querySelector('button')
+      form.onsubmit=async e=>{
+        e.preventDefault()
+        const name=field.value.trim()
+        if(!name || submit.disabled)return
+        if(dirty)return toast(ru('Идёт сохранение','Saving changes'))
+        if([ru('Семья','Family'),...spaces.map(s=>s.name)].some(n=>norm(n)===norm(name))){
+          form.querySelector('small').textContent=ru('Такой список уже есть','List already exists')
+          return
+        }
+        submit.disabled=true
+        try{
+          const {id}=await request('newSpace',{name})
+          if(form.isConnected&&dialog.open)choose(id)
+        }catch{
+          form.querySelector('small').textContent=ru('Не удалось создать список','Could not create list')
+          submit.disabled=false
+        }
+      }
+    }
+  }catch{root.append(ru('Нет связи','Offline'))}
 }

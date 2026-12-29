@@ -87,6 +87,7 @@ function commit() {
   } catch {
     alert(ru('Не удалось сохранить. Проверьте свободное место.', 'Unable to save. Check device storage.'))
   }
+  scheduleDrive()
   render()
 }
 const fmt = (t, o) => new Date(t).toLocaleDateString(locale(), o)
@@ -415,7 +416,7 @@ function markFilter() {
   if (!family || !$('#mine')) return
   ;['everyone', 'mine', 'onlyLocal'].forEach((id, n) => {
     const b = $('#' + id)
-    b.innerHTML = scopeGlyph(n) + scopeLabel(n)
+    b.innerHTML = scopeGlyph(n) + (n===0 && spaceName && (space || invite) ? escapeHTML(spaceName.slice(0,14)) : scopeLabel(n))
     b.setAttribute(
       'aria-pressed',
       sections.every(k => modeOf(k) === n)
@@ -594,6 +595,20 @@ document.addEventListener('keydown', e => {
     searchOpen(true)
   }
 })
+function highlightMatches(value, query = findField.value) {
+  const text = String(value)
+  const words = norm(query).split(/\s+/).filter(Boolean)
+  if (!words.length) return escapeHTML(text)
+  const lower = text.toLowerCase().replaceAll('ё','е')
+  let result = '', end = 0, active = false
+  for (let i = 0; i < text.length; i++) {
+    for (const word of words) if (lower.startsWith(word, i)) end = Math.max(end, i + word.length)
+    if (active !== (i < end)) result += active ? '</mark>' : '<mark>'
+    active = i < end
+    result += escapeHTML(text[i])
+  }
+  return result + (active ? '</mark>' : '')
+}
 function listMatches(item, query, source) {
   if (!query) return true
   const text = norm(
@@ -694,7 +709,7 @@ function listHeading(el, kind, count, filter, shop, list) {
 }
 function renderMeta(r, shop, source) {
   const meta = []
-  if (shop && r.qty) meta.push('<span class="amount">' + escapeHTML(r.qty) + '</span>')
+  if (shop && r.qty) meta.push('<span class="amount">' + highlightMatches(r.qty) + '</span>')
   if (!shop) {
     const late = !r.done && timeBucket(r, Date.now()) === 0
     const extra = signalLabel(r)
@@ -706,13 +721,13 @@ function renderMeta(r, shop, source) {
           (late ? ' late' : '') +
           '">' +
           timeIcon(r.at) +
-          escapeHTML(planTime(r)) +
+          highlightMatches(planTime(r)) +
           (extra ? ' · ' + extra : '') +
           '</small>'
       )
   }
   const label = linkedLabel(r, source)
-  if (label) meta.push('<small class="linked">' + escapeHTML(label) + '</small>')
+  if (label) meta.push('<small class="linked">' + highlightMatches(label) + '</small>')
   if (r.repeat) meta.push('<small>↻ ' + escapeHTML(repeatText(r.repeat)) + '</small>')
   return meta.join('')
 }
@@ -734,7 +749,7 @@ function renderRow(r, shop, guest, priv, source) {
     '<button class="item" ' +
     (locked ? 'disabled' : '') +
     '><span class="itemName">' +
-    name +
+    highlightMatches(r.name) +
     '</span>' +
     renderMeta(r, shop, source) +
     '</button>'
@@ -780,7 +795,7 @@ function render() {
   const query = norm(findField.value)
   $('#today').textContent = $('#today').textContent.replace(/ г\.$/, '')
   $('#plan').innerHTML = planGlyph + ru('AI план', 'AI plan')
-  $('#plan').onclick = () => beginPlan()
+  $('#plan').onclick = () => openPlan()
   for (const kind of sections) {
     const shop = kind === 'good',
       priv = family && localMode.has(kind)
@@ -823,7 +838,7 @@ function render() {
                 '><span class="food">' +
                 food(g.name) +
                 '</span><span>' +
-                escapeHTML(g.name) +
+                highlightMatches(g.name) +
                 '</span><i>' +
                 (g.active ? '✓' : '+') +
                 '</i></button>'
@@ -2159,7 +2174,7 @@ function settings() {
       '<span>' +
       (invite && offer
         ? ru('Принять владение', 'Accept ownership')
-        : ru('Участники и доступ', 'Members & access')) +
+        : ru('Семья и общий доступ', 'Family & sharing')) +
       '</span><i>›</i></button>' +
       '<div class="prefGroup"><label><input type="checkbox" role="switch" id="alerts">' +
       ru('Напоминания', 'Reminders') +
@@ -2209,7 +2224,7 @@ function settings() {
       'afterend',
       registered
         ? actionButton('logout', ru('Выйти', 'Sign out'))
-        : actionButton('account', ru('Аккаунт', 'Account'))
+        : actionButton('account', ru('Аккаунт семьи', 'Family account'))
     )
     if ($('#logout'))
       $('#logout').onclick = async () => {
@@ -2246,8 +2261,8 @@ function settings() {
     soundName()
     commit()
   }
-  showPlanSignOut()
-  $('#familyOption').onclick = () => (family ? familyMenu() : personalFamily())
+  setupStorage()
+  $('#familyOption').onclick = () => (family && !invite && connected ? spaceMenu() : family ? familyMenu() : personalFamily())
   $('#alerts').checked = !db.muted
   $('#alerts').onchange = e => {
     db.muted = !e.target.checked

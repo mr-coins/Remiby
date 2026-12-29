@@ -754,3 +754,14 @@ dialog .heading #closeModal:focus-visible { outline:2px solid var(--accent) }}
 .brief .inspect svg { margin-left:auto; opacity:.65 }
 .inspect[aria-expanded=true] svg { transform:rotate(90deg) }
 #googleLogin { display:grid; justify-content:center; padding:16px 0 }
+
+.columns mark { background:#ffeb97; color:#352b10; border-radius:3px; padding:0 }
+[data-night] .columns mark { background:#7b6017; color:#fff7ce }
+.spaceMenu { display:grid; gap:6px }
+.spaceMenu button { display:flex; align-items:center; gap:12px; text-align:left; padding:12px; min-height:50px; background:var(--soft); color:var(--ink); overflow-wrap:anywhere }
+.spaceMenu button svg { width:20px; height:20px; flex:none; color:var(--dim) }
+.spaceMenu button span { flex:1 }
+.spaceMenu button[aria-current=true],.spaceMenu #newSpace { color:var(--accent); background:var(--accent-bg) }
+.spaceMenu input { width:100%; min-width:0 }
+
+.visibility #everyone { overflow:hidden; min-width:0; overflow-wrap:anywhere }

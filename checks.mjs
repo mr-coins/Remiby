@@ -345,3 +345,50 @@ test('AI identity stays stable across sessions and rejects invalid credentials',
   assert.ok(!(await aiUser(req(two), db)))
   sql.close()
 })
+
+test('Search marks literal, overlapping, multiword and escaped matches', () => {
+  const highlight = vm.runInNewContext(
+    read('core.js') + '\n' + extract('highlightMatches', 'listMatches') + '\nhighlightMatches',
+    { escapeHTML: (s) => s.replaceAll('<', '&lt;') }
+  )
+  assert.equal(highlight('Ёж еЖ', 'еж'), '<mark>Ёж</mark> <mark>еЖ</mark>')
+  assert.equal(highlight('banana', 'ana'), 'b<mark>anana</mark>')
+  assert.equal(highlight('Рис 2 кг', 'ри кг'), '<mark>Ри</mark>с 2 <mark>кг</mark>')
+  assert.equal(highlight('<[', '['), '&lt;<mark>[</mark>')
+})
+test('Drive restores private entries without replacing local edits or sending membership data', () => {
+  const { personalRows, restoreRows } = vm.runInNewContext(
+    read('storage.js') + '\n;({personalRows,restoreRows})'
+  )
+  const id = crypto.randomUUID()
+  const local = {
+    tasks: [],
+    goods: [{ id, name: 'Rice', author: 'owner', assignee: 'person' }],
+    token: 'secret'
+  }
+  const saved = personalRows(local)
+  assert.equal(JSON.stringify(saved), JSON.stringify({ tasks: [], goods: [{ id, name: 'Rice' }] }))
+  saved.version = 1
+  local.goods[0].name = 'Brown rice'
+  assert.equal(restoreRows(local, saved).goods[0].name, 'Brown rice')
+  assert.equal(restoreRows({ tasks: [], goods: [] }, saved).goods[0].name, 'Rice')
+  assert.throws(() => restoreRows(local, { ...saved, version: 2 }))
+})
+
+test('First Google connection creates hidden backup and subsequent saves reuse it', async()=>{
+ const requests=[]
+ const db={tasks:[],goods:[{id:crypto.randomUUID(),name:'Milk'}]}
+ const ctx={crypto,URLSearchParams,AbortSignal,db,family:false,localStorage:{getItem:()=>null,setItem(){}},setTimeout(){},clearTimeout(){},fetch:async(url,opts)=>{
+ requests.push({url,opts})
+ return {ok:true,json:async()=>opts.method?{id:'file1'}:{files:[]}}
+ }}
+ const drive=vm.runInNewContext(read('storage.js')+'\n;({connectDrive,save:()=>saveDrive(driveSession)})',ctx)
+ await drive.connectDrive({access_token:'sample',expires_in:3600})
+ assert.equal(requests.length,2)
+ assert.match(requests[1].opts.body,/"parents":\["appDataFolder"\]/)
+ assert.ok(requests.every(r=>r.url.startsWith('https://www.googleapis.com/')))
+ db.goods[0].name='Tea'
+ await drive.save()
+ assert.equal(requests[2].opts.method,'PATCH')
+ assert.match(requests[2].url,/files\/file1/)
+})

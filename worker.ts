@@ -7,7 +7,6 @@ import {families as F} from './worker-schema'
 import {accounts as A,sessions as S,members as M,attempts as T} from './worker-schema'
 import {hash,compare,truncates} from 'bcryptjs'
 import {gt,sql} from 'drizzle-orm'
-import {authSchema,aiSession,aiUser} from './ai-auth.js'
 const reply=(value:unknown,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'no-store'}})
 const uuid=()=>crypto.randomUUID()
 function clean(rows:any[],tasks:boolean){
@@ -24,7 +23,7 @@ function clean(rows:any[],tasks:boolean){
 async function POST(req:Request){
  if(req.headers.get('x-remiby')!=='1'||req.headers.get('sec-fetch-site')==='cross-site')return reply({},403)
  const b=await req.json() as any
- if(b.op==='ai-session')return aiSession(req,env.DB,process.env.GOOGLE_CLIENT_ID,b)
+ if(b.op==='storage')return reply({client:process.env.DRIVE_CLIENT_ID||''})
  const db=getDb(),guest=typeof b.invite==='string'
  const token=req.headers.get('cookie')?.match(/(?:^|; *)__Host-remiby=([a-f0-9-]+)/)?.[1]||''
  const session=(id:string)=>Response.json({ok:true},{headers:{'Cache-Control':'no-store','Set-Cookie':'__Host-remiby='+id+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age='+(id?31536000:0)}})
@@ -38,7 +37,8 @@ async function POST(req:Request){
  if(b.op==='join'){
  const [group]=await db.select().from(F).where(eq(F.code,String(b.link)))
  if(!group)return reply({},403)
- if(group.owner===current)return reply({self:true})
+ if(group.owner===current)return reply({self:true,space:''})
+ if(current&&await env.DB.prepare('SELECT 1 FROM remiby_spaces WHERE id=? AND host=?').bind(group.owner,current).first())return reply({self:true,space:group.owner})
  const [known]=await db.select().from(M).where(and(eq(M.owner,group.owner),eq(M.token,String(b.known))))
  if(known)return reply({key:known.token})
  const people=await db.select({name:M.name}).from(M).where(eq(M.owner,group.owner))
@@ -72,7 +72,23 @@ async function POST(req:Request){
  return session(key)
  }
  const [member]=guest?await db.select().from(M).where(eq(M.token,b.invite)):[]
- const owner=guest?member?.owner:current
+ if(guest&&['spaces','newSpace'].includes(b.op))return reply({},403)
+ if(!guest&&current&&b.op==='spaces'){
+ const {results}=await env.DB.prepare('SELECT id,name FROM remiby_spaces WHERE host=? ORDER BY created').bind(current).all()
+ return reply({spaces:results})
+ }
+ if(!guest&&current&&b.op==='newSpace'){
+ const name=String(b.name||'').trim().slice(0,40)
+ if(!name)return reply({},400)
+ const id='space:'+uuid()
+ const result=await env.DB.prepare('INSERT OR IGNORE INTO remiby_spaces(id,host,name,created) SELECT ?,?,?,? WHERE (SELECT count(*) FROM remiby_spaces WHERE host=?)<30').bind(id,current,name,Date.now(),current).run()
+ return result.meta.changes?reply({id}):reply({},409)
+ }
+ let owner=guest?member?.owner:current
+ if(!guest&&current&&b.space){
+ if(typeof b.space!=='string'||!await env.DB.prepare('SELECT 1 FROM remiby_spaces WHERE host=? AND id=?').bind(current,b.space).first())return reply({},403)
+ owner=b.space
+ }
  if(!owner)return reply({},guest?403:401)
  const where=eq(F.owner,owner)
  const hand=await env.DB.prepare('SELECT recipient FROM remiby_transfers WHERE owner=? AND expires>?').bind(owner,Date.now()).first()
@@ -105,6 +121,7 @@ async function POST(req:Request){
  env.DB.prepare('UPDATE members SET owner=? WHERE owner=?'+guard).bind(current,owner,current,newCode),
  env.DB.prepare('DELETE FROM families WHERE owner=?'+guard).bind(owner,current,newCode),
  env.DB.prepare('DELETE FROM remiby_transfers WHERE owner=?'+guard).bind(owner,current,newCode),
+ env.DB.prepare('DELETE FROM remiby_spaces WHERE id=?'+guard).bind(owner,current,newCode),
  env.DB.prepare('DELETE FROM sessions WHERE owner=?'+guard).bind(owner,current,newCode)
  ])
  return results[0].meta.changes?reply({ok:true}):reply({},409)
@@ -193,13 +210,14 @@ async function POST(req:Request){
  return reply({rev:b.rev+1})
  }
  const members=guest?undefined:await db.select({id:M.publicId,name:M.name,token:M.publicId,finish:M.finish,scope:M.scope,edit:M.editing,remove:M.deleting,device:M.device,joined:M.joined,avatar:M.avatar}).from(M).where(eq(M.owner,owner))
- const registered=!guest&&(!owner.startsWith('device:')||(await db.select({owner:A.owner}).from(A).where(eq(A.owner,owner))).length>0)
+ const registered=!guest&&(!current!.startsWith('device:')||(await db.select({owner:A.owner}).from(A).where(eq(A.owner,current!))).length>0)
  const data=family.revision===b.rev&&(!guest||(b.scope||'both')===scope)?undefined:JSON.parse(family.payload)
  if(data)for(const k of ['tasks','goods'])if(!visible(k))data[k]=[]
- return reply({offer:guest?hand?.recipient===self:hand?.recipient||null,self,roster:roster.map(({id,name,avatar})=>({id,name,avatar})),registered,rights,members,code:guest?undefined:family.code,label:member?.name,finish:!guest||!!member.finish,rev:family.revision,data})
+ const spaceName=owner.startsWith('space:')?await env.DB.prepare('SELECT name FROM remiby_spaces WHERE id=?').bind(owner).first('name'):null
+ return reply({spaceName,offer:guest?hand?.recipient===self:hand?.recipient||null,self,roster:roster.map(({id,name,avatar})=>({id,name,avatar})),registered,rights,members,code:guest?undefined:family.code,label:member?.name,finish:!guest||!!member.finish,rev:family.revision,data})
 }
 const schema=[
- ...authSchema,
+ "CREATE TABLE IF NOT EXISTS remiby_spaces(id TEXT PRIMARY KEY,host TEXT NOT NULL,name TEXT NOT NULL COLLATE NOCASE,created INTEGER NOT NULL,UNIQUE(host,name))",
  "CREATE TABLE IF NOT EXISTS remiby_transfers(owner TEXT PRIMARY KEY,recipient TEXT NOT NULL,expires INTEGER NOT NULL)",
  "CREATE TABLE IF NOT EXISTS families(owner TEXT PRIMARY KEY,code TEXT UNIQUE NOT NULL,revision INTEGER NOT NULL DEFAULT 0,payload TEXT NOT NULL DEFAULT '{\"tasks\":[],\"goods\":[]}')",
  "CREATE TABLE IF NOT EXISTS accounts(email TEXT PRIMARY KEY,owner TEXT NOT NULL UNIQUE,hash TEXT NOT NULL)",
@@ -240,10 +258,8 @@ async function planRequest(req:Request,url:URL){
  if(!speech&&(typeof text!=='string'||!text.trim()||text.length>5000||typeof now!=='string'||!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(now)||!Number.isFinite(Date.parse(now))))return out({},400)
  ready??=env.DB.batch(schema.map(s=>env.DB.prepare(s))).catch((e:Error)=>{ready=undefined;throw e})
  await ready
- const uid=process.env.GOOGLE_CLIENT_ID?await aiUser(req,env.DB):null
- if(process.env.GOOGLE_CLIENT_ID&&!uid)return out({},401)
  const bucket=Math.floor(Date.now()/600000)
- const address=uid||req.headers.get('cf-connecting-ip')||'local'
+ const address=req.headers.get('cf-connecting-ip')||'local'
  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(bucket+':'+address))
  const id='plan:'+bucket+':'+Array.from(new Uint8Array(hash).slice(0,12)).join('-')
  if(Math.random()<0.02)await env.DB.prepare("DELETE FROM attempts WHERE id >= 'plan:' AND id < ?").bind('plan:'+(bucket-2)+':').run()
