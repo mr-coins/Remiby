@@ -804,23 +804,24 @@ function renderRow(r, shop, guest, priv, source) {
     '</button>'
   const action =
     guest && (!access.edit || (r.done && !canFinish)) ? '' : r.done ? replay : fire(r.priority, r.id, r.name)
-  return (
-    '<div class="row taskRow' +
+  const compact = shop && location.hash !== '#goods'
+  const disabled = locked ? 'disabled' : ''
+  const title = highlightMatches(r.name)
+  const meta = renderMeta(r, shop, source)
+  const symbol = '<span class="food" aria-hidden="true">' + (shop ? food(r.name) : reminderIcon(r.name)) + '</span>'
+  const actions = (priv ? '' : peopleButtons(r, shop)) + action
+  const row = '<div class="row' + (compact ? '' : ' taskRow') +
     (family && !priv ? (r.author && r.author !== selfId ? ' shared incoming' : ' shared') : '') +
-    '" data-id="' +
-    escapeHTML(r.id) +
-    '">' +
-    '<button class="taskTitle" ' + (locked ? 'disabled' : '') + '>' + highlightMatches(r.name) + '</button>' +
-    check +
-    '<span class="food" aria-hidden="true">' + (shop ? food(r.name) : reminderIcon(r.name)) + '</span>' +
-    '<button class="item taskMeta" aria-label="'+escapeHTML([r.name,r.qty].filter(Boolean).join(' '))+'" ' + (locked ? 'disabled' : '') + '>' +
-      (renderMeta(r, shop, source) || (shop ? '' : '<small>' + ru('Без даты','No date') + '</small>')) + '</button>' +
-    '<div class="taskActions">' +
-    (priv ? '' : peopleButtons(r, shop)) +
-    action +
-    '</div>' +
-    '</div>'
-  )
+    '" data-id="' + escapeHTML(r.id) + '">'
+  if (compact) {
+    return row + check + symbol + '<button class="item" ' + disabled +
+      '><span class="itemName">' + title + '</span>' + meta + '</button>' + actions + '</div>'
+  }
+  return row + '<button class="taskTitle" ' + disabled + '>' + title + '</button>' +
+    check + symbol + '<button class="item taskMeta" aria-label="' +
+    escapeHTML([r.name,r.qty].filter(Boolean).join(' ')) + '" ' + disabled + '>' +
+    (meta || (shop ? '' : '<small>' + ru('Без даты','No date') + '</small>')) +
+    '</button><div class="taskActions">' + actions + '</div></div>'
 }
 
 function render() {
