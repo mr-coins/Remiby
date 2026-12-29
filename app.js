@@ -2154,11 +2154,6 @@ function settings() {
   modal(
     ru('Настройки', 'Settings'),
     '<div class="preferences">' +
-      '<button class="familyOption" id="aiSettings">' +
-      planGlyph +
-      '<span>' +
-      ru('AI план', 'AI plan') +
-      '</span><i>›</i></button>' +
       '<button class="familyOption" id="familyOption">' +
       scopeGlyph(0) +
       '<span>' +
@@ -2252,7 +2247,6 @@ function settings() {
     soundName()
     commit()
   }
-  $('#aiSettings').onclick = () => aiSettings()
   $('#familyOption').onclick = () => (family ? familyMenu() : personalFamily())
   $('#alerts').checked = !db.muted
   $('#alerts').onchange = e => {
@@ -2325,4 +2319,4 @@ if ('serviceWorker' in navigator)
 function permitted() {
   return window.Notification?.permission === 'granted'
 }
-finishAI()
+for(const key of ['remiby.gemini','remiby.router','remiby.pkce'])sessionStorage.removeItem(key)

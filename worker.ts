@@ -1,3 +1,4 @@
+import {createPlan} from './plan-service.js'
 import {and,eq} from 'drizzle-orm'
 import {drizzle} from 'drizzle-orm/d1'
 import {env} from 'cloudflare:workers'
@@ -221,7 +222,7 @@ export default {
  async fetch(request:Request){
  const url=new URL(request.url)
  if(url.pathname==='/account')return env.ASSETS.fetch(new Request(new URL('/account-form',url)))
- if(url.pathname==='/plan')return reply({error:"Use personal AI"},410)
+ if(url.pathname==='/plan')return planRequest(request,url)
  if(url.pathname!=='/api')return env.ASSETS.fetch(request)
  if(request.method!=='POST')return reply({},405)
  if(request.headers.get('origin')&&request.headers.get('origin')!==url.origin)return reply({},403)
@@ -234,3 +235,31 @@ export default {
  }
 }
 
+
+async function planRequest(req:Request,url:URL){
+ const origin=req.headers.get('origin')||url.origin
+ if(![url.origin,'https://mr-coins.github.io'].includes(origin))return reply({},403)
+ const headers={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'content-type','Vary':'Origin','Cache-Control':'no-store'}
+ if(req.method==='OPTIONS')return new Response(null,{headers,status:204})
+ const out=(data:unknown,status=200)=>Response.json(data,{headers,status})
+ if(req.method!=='POST'||!req.headers.get('content-type')?.startsWith('application/json')||Number(req.headers.get('content-length'))>8100000)return out({},400)
+ try{
+ const {text,now,audio,lang}=await req.json() as any
+ const speech=typeof audio==='string'&&audio.startsWith('UklGR')&&audio.length<=8000000
+ if(!speech&&(typeof text!=='string'||!text.trim()||text.length>5000||typeof now!=='string'||!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(now)||!Number.isFinite(Date.parse(now))))return out({},400)
+ ready??=env.DB.batch(schema.map(s=>env.DB.prepare(s))).catch((e:Error)=>{ready=undefined;throw e})
+ await ready
+ const bucket=Math.floor(Date.now()/600000)
+ const address=req.headers.get('cf-connecting-ip')||'local'
+ const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(bucket+':'+address))
+ const id='plan:'+bucket+':'+Array.from(new Uint8Array(hash).slice(0,12)).join('-')
+ if(Math.random()<0.02)await env.DB.prepare("DELETE FROM attempts WHERE id >= 'plan:' AND id < ?").bind('plan:'+(bucket-2)+':').run()
+ const [rate]=await getDb().insert(T).values({id,count:1}).onConflictDoUpdate({target:T.id,set:{count:sql`${T.count}+1`}}).returning()
+ if(rate.count>24)return out({},429)
+ if(speech){
+ const transcript:any=await env.AI.run('@cf/openai/whisper-large-v3-turbo',{audio,language:lang==='en'?'en':'ru',task:'transcribe'})
+ return out({text:String(transcript.text||'').trim().slice(0,5000)})
+ }
+ return out(await createPlan(env,text,now,req.signal))
+ }catch(e:any){return out({},e?.status===429?429:503)}
+}

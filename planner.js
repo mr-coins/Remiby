@@ -206,24 +206,17 @@ function openPlan(value = '') {
       ru('Отправить', 'Send') +
       '">' +
       glyph('<path d="M12 20V4m-7 7 7-7 7 7"/>') +
-      '</button></div><div class="planExtras"><span class="engine">' +
-      (hasPlanner() ? '' : ru('AI не подключён', 'AI not connected')) +
-      '</span><button class="plain" id="offlinePlan">' +
-      ru('Без AI', 'Without AI') +
+      '</button></div><div class="planExtras"><button hidden class="plain" id="offlinePlan">' +
+      ru('Разобрать на устройстве', 'Process on device') +
       '</button><button id="aiInfo" aria-expanded="false" aria-label="' +
       ru('Об обработке', 'About processing') +
       '">' +
       glyph('<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v.5"/>') +
       '</button></div><small class="privacy" hidden>' +
-      (hasPlanner()
-        ? ru(
-            'На разбор отправляются текст и время. Диктовка зависит от браузера.',
-            'Planning sends text and time. Dictation depends on the browser.'
-          )
-        : ru(
-            'Подключите личный доступ или выберите разбор без AI.',
-            'Connect personal access or choose manual processing.'
-          )) +
+      ru(
+        'Для составления плана отправляются текст и время. При записи аудио отправляется и голос.',
+        'Planning sends text and time. Recording also sends audio.'
+      ) +
       '</small>'
   )
   const field = $('#thought'),
@@ -253,7 +246,6 @@ function openPlan(value = '') {
     const text = field.value.trim()
     if (!text) return
     if (field.readOnly || field.disabled) return
-    if (ai && !hasPlanner()) return aiSettings(text)
     $('#autoPlan').disabled = true
     go.disabled = offline.disabled = mic.disabled = field.disabled = true
     info.textContent = ru('Разбираю планы…', 'Organizing…')
@@ -262,22 +254,14 @@ function openPlan(value = '') {
     if (backup) backup.disabled = true
     if (ai)
       try {
-        if (geminiKey()) items = await geminiPlan(text, abort.signal)
-        else {
-          const { answer } = await infer(
-            freeModels,
-            [
-              { role: 'system', content: planningPrompt(stamp(Date.now())) },
-              { role: 'user', content: text }
-            ],
-            abort.signal
-          )
-          const result = JSON.parse(answer.slice(answer.indexOf('{'), answer.lastIndexOf('}') + 1))
-          items = normalizeAI(result.items, text)
-        }
+        items = await planDraft(text, abort.signal)
       } catch (error) {
         if (!field.isConnected || abort.signal.aborted) return
-        info.textContent = aiFailure(error)
+        offline.hidden = false
+        info.textContent =
+          error.status === 429
+            ? ru('Много запросов. Попробуйте позже.', 'Too many requests. Try later.')
+            : ru('Не удалось составить план. Попробуйте ещё раз.', 'Could not plan. Try again.')
         field.disabled = mic.disabled = $('#autoPlan').disabled = false
         if (backup) backup.disabled = false
         toggle()
@@ -1172,7 +1156,6 @@ function prepareDraft(items, text, cloud = false) {
 function bindVoice(field, mic, info, toggle, signal, submit) {
   const Speech = window.SpeechRecognition || window.webkitSpeechRecognition
   const recorder = !!(
-    hasPlanner() &&
     window.OfflineAudioContext &&
     window.MediaRecorder &&
     navigator.mediaDevices?.getUserMedia
@@ -1202,7 +1185,7 @@ function bindVoice(field, mic, info, toggle, signal, submit) {
   }
   const backup = document.createElement('button')
   backup.className = 'plain backup'
-  backup.textContent = ru('Аудио через AI', 'AI audio')
+  backup.textContent = ru('Записать голос', 'Record voice')
   backup.hidden = !recorder
   $('#aiInfo').closest('.planExtras').after(backup)
   let session = null,

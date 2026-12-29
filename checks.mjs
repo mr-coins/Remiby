@@ -213,6 +213,8 @@ test('Manual stop, explicit send, automatic pause and cancellation', () => {
 
 test('Gemini receives only the draft and instructions, links supplies and preserves quota errors', async () => {
   await run(`
+    ${read('plan-service.js').replace('export async function createPlan', 'async function createPlan')}
+    const geminiPlan=async(text,signal,key)=>normalizeAI((await createPlan({GEMINI_API_KEY:key},text,stamp(Date.now()),signal)).items,text)
     const AbortSignal={any:a=>a[0],timeout:()=>null}, sent=[]
     let status=200, finish='STOP'
     const fetch=async (url,options)=>{
@@ -247,4 +249,20 @@ test('Gemini receives only the draft and instructions, links supplies and preser
       assert.equal(sent.length,4)
     })()
   `)
+})
+
+test('Anonymous planner uses server inference without keys or family data', async () => {
+  const { createPlan } = await import('./plan-service.js')
+  const env = {
+    AI: {
+      async run(model, body) {
+        assert.match(model, /llama/)
+        assert.equal(body.messages[1].content, 'Buy rice')
+        return { response: JSON.stringify({ items: [{ kind: 'good', name: 'Rice' }] }) }
+      }
+    }
+  }
+  const plan = await createPlan(env, 'Buy rice', '2030-01-01T11:00')
+  assert.equal(plan.items[0].name, 'Rice')
+  assert.doesNotMatch(source, /personalKey|aiSettings|geminiEndpoint|OpenRouter/)
 })
