@@ -170,39 +170,71 @@ function parseTime(raw) {
   }
   return { at, name: name.replace(/^[\s,]+|[\s,]+$/g, '').replace(/\s+/g, ' ') }
 }
+// Store a single portable quantity string, including older free-form values.
+const measures = [
+ ['шт','pcs','штук[аиу]?|одиниц[яіь]|pieces?|pcs?'],
+ ['кг','kg','кило(?:грамм?(?:а|ов|ів|и)?)?|кілограм(?:а|и|ів)?|kilograms?|kilos?|kgs?'],
+ ['г','g','грамм?(?:а|ов|и|ів)?|гр|grams?'],
+ ['л','l','литр(?:а|ы|ов)?|літр(?:а|и|ів)?|lit(?:er|re)s?'],
+ ['мл','ml','миллилитр(?:а|ов)?|мілілітр(?:и|ів)?|millilit(?:er|re)s?'],
+ ['уп','packs','упаков(?:ка|ки|ку|ок)|упак|пач(?:ка|ки|ку|ек|ок)|pack(?:age)?s?'],
+ ['бут','bottles','бутыл(?:ка|ки|ку|ок)|пляш(?:ка|ки|ку|ок)|bottles?'],
+ ['бан','cans','бан(?:ка|ки|ку|ок)|cans?|jars?'],
+ ['рул','rolls','рулон(?:а|ов|и|ів)?|rolls?'],
+ ['пар','pairs','пар[аыуи]?|pairs?'],
+ ['пуч','bunches','пуч(?:ок|ка|ков)|bunch(?:es)?'],
+ ['бух','loaves','бухан(?:ка|ки|ку|ок)|loaf|loaves'],
+ ['дес','doz','десят(?:ок|ка|ков)|dozen'],
+ ['м','m','метр(?:а|ов|и|ів)?|met(?:er|re)s?'],
+ ['см','cm','сантиметр(?:а|ов|и|ів)?|centimet(?:er|re)s?'],
+ ['lb','lb','pounds?|lbs'],['oz','oz','ounces?']
+]
+const unitRules=measures.map(([ru,en,re])=>new RegExp('^(?:'+[ru,en,re].join('|')+')$','iu'))
+const unitPattern=measures.map(row=>row.join('|')).join('|')
+const counts={один:1,одна:1,одно:1,одну:1,два:2,две:2,дві:2,три:3,четыре:4,чотири:4,пять:5,шесть:6,семь:7,восемь:8,девять:9,десять:10,двенадцать:12,сорок:40,шестьдесят:60,семьдесят:70,восемьдесят:80,девяносто:90,шестьсот:600,семьсот:700,восемьсот:800,девятьсот:900,двадцать:20,тридцать:30,пятьдесят:50,сто:100,двести:200,триста:300,четыреста:400,пятьсот:500,полтора:1.5,полторы:1.5,півтора:1.5,пол:0.5,пів:0.5,половина:0.5,четверть:0.25,one:1,two:2,three:3,four:4,five:5,six:6,half:0.5}
+const amountPattern='(\\d+(?:[.,]\\d+)?|1/2|1/4|3/4|'+Object.keys(counts).join('|')+')(\\s+с половиной)?(?:\\s*('+unitPattern+')\\.?)?'
+const beforeAmount=new RegExp('^'+amountPattern+'\\s+','iu')
+const afterAmount=new RegExp('\\s+'+amountPattern+'$','iu')
+function spokenNumbers(input) {
+  const words=input.replace(/(пол|пів)[-‑](?=литр|літр|кило|кіло)/giu,'$1 ').split(/\s+/)
+  const result=[]
+  for(let i=0;i<words.length;i++){
+    let n=counts[words[i].toLowerCase()]
+    if(!n||n<20){result.push(words[i]);continue}
+    const start=i
+    let part=counts[words[i+1]?.toLowerCase()]
+    if(n>=100 && part>=20 && part<100){n+=part;i++;part=counts[words[i+1]?.toLowerCase()]}
+    if(Number.isInteger(part)&&part>0&&part<(n%100===0?20:10)){n+=part;i++}
+    result.push(start===i?words[i]:String(n))
+  }
+  return result.join(' ')
+}
 function quantityOf(input) {
-  const words = {
-    один: 1,
-    одна: 1,
-    одну: 1,
-    два: 2,
-    две: 2,
-    три: 3,
-    четыре: 4,
-    пять: 5,
-    шесть: 6,
-    семь: 7,
-    восемь: 8,
-    девять: 9,
-    десять: 10,
-    полтора: 1.5,
-    one: 1,
-    two: 2,
-    three: 3,
-    four: 4,
-    five: 5
+  const s=spokenNumbers(input.trim())
+  const m=s.match(beforeAmount)||s.match(afterAmount)
+  if(!m)return {name:s,qty:''}
+  const name=s.replace(m[0],'').trim()
+  if(!m[3] && (m[1]==='пол'|| /^(?:iphone|айфон|galaxy|windows|поляна квасова|обух[іо]в|mobil|витамин d|омега|ps)$/iu.test(name)))return {name:s,qty:''}
+  const part=m[1].toLowerCase()
+  let n=counts[part]??(part.includes('/')?Number(part[0])/Number(part[2]):part)
+  if(m[2])n=Number(String(n).replace(',','.'))+0.5
+  const unit=m[3]?.toLowerCase()
+  const i=unit?unitRules.findIndex(re=>re.test(unit)):-1
+  const tag=i<0?'':measures[i][/[a-z]/i.test(unit)?1:0]
+  const qty=String(n)+(tag?' '+tag:'')
+  const pack=name.match(/^(.+?)\s+(?:по|x|×)\s+(.+)$/iu)
+  if(pack && m.index===0 && (i===-1||i===0||i>=5)){
+    const size=quantityOf(pack[2]+' товар')
+    if(size.name==='товар' && size.qty)return {name:pack[1],qty:qty+' × '+size.qty}
   }
-  const q =
-    '(\\d+(?:[.,]\\d+)?|' +
-    Object.keys(words).join('|') +
-    ')(?:\\s*(кг|килограмм[а-я]*|грамм[а-я]*|г|мл|л|литр[а-я]*|шт|штук[а-я]*|пач[а-я]+|упаков[а-я]+|бутыл[а-я]+|бан[ок][а-я]*|десят[а-я]+|бухан[а-я]+|kg|g|l|ml|packs?|bottles?|pcs))?'
-  const s = input.trim(),
-    m = s.match(new RegExp('^' + q + '\\s+', 'i')) || s.match(new RegExp('\\s+' + q + '$', 'i'))
-  if (!m) return { name: s, qty: '' }
-  return {
-    name: s.replace(m[0], '').trim(),
-    qty: String(words[m[1].toLowerCase()] || m[1]) + (m[2] ? ' ' + m[2] : '')
-  }
+  return {name,qty}
+}
+function quantityParts(text) {
+  const raw=String(text||'').trim()
+  const parsed=quantityOf(raw+' товар')
+  if(!parsed.qty||parsed.name!=='товар')return [raw,-1]
+  const [n,u]=parsed.qty.split(' ')
+  return [n,u?unitRules.findIndex(re=>re.test(u)):0]
 }
 function mergeRows(before, local, remote) {
   const B = new Map(before.map(r => [r.id, r])),
@@ -232,7 +264,7 @@ function mergeRows(before, local, remote) {
 
 function parseGoods(value) {
   return productName(value)
-    .split(/(?:[,;](?!\d)|\n|\s+(?:и|and)\s+(?=(?:купи(?:ть)?\s+)?(?:[\dа-яёa-z]+)))/iu)
+    .split(/(?:;|(?<!\d),|,(?!\d)|\n|\s+(?:и|і|та|and)\s+(?=[\p{L}\d]))/iu)
     .map(part => quantityOf(productName(part)))
     .filter(item => item.name)
 }

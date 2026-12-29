@@ -754,7 +754,11 @@ function listHeading(el, kind, count, filter, shop, list) {
 }
 function renderMeta(r, shop, source) {
   const meta = []
-  if (shop && r.qty) meta.push('<span class="amount">' + highlightMatches(r.qty) + '</span>')
+  if (shop && r.qty) {
+    const [amount,index]=quantityParts(r.qty)
+    const tag=index<0?amount:(en?amount:amount.replace('.',','))+' '+measures[index][en?1:0]
+    meta.push('<span class="amount">'+highlightMatches(tag)+'</span>')
+  }
   if (!shop) {
     const late = !r.done && timeBucket(r, Date.now()) === 0
     const extra = signalLabel(r)
@@ -790,14 +794,6 @@ function renderRow(r, shop, guest, priv, source) {
     '">' +
     (r.done ? '✓' : '<i class="circle"></i>') +
     '</button>'
-  const item =
-    '<button class="item" ' +
-    (locked ? 'disabled' : '') +
-    '><span class="itemName">' +
-    highlightMatches(r.name) +
-    '</span>' +
-    renderMeta(r, shop, source) +
-    '</button>'
   const replay =
     '<button class="again" aria-label="' +
     ru('Повторить', 'Repeat') +
@@ -809,20 +805,20 @@ function renderRow(r, shop, guest, priv, source) {
   const action =
     guest && (!access.edit || (r.done && !canFinish)) ? '' : r.done ? replay : fire(r.priority, r.id, r.name)
   return (
-    '<div class="row' + (shop ? '' : ' taskRow') +
+    '<div class="row taskRow' +
     (family && !priv ? (r.author && r.author !== selfId ? ' shared incoming' : ' shared') : '') +
     '" data-id="' +
     escapeHTML(r.id) +
     '">' +
-    (shop ? '' : '<button class="taskTitle" ' + (locked ? 'disabled' : '') + '>' + highlightMatches(r.name) + '</button>') +
+    '<button class="taskTitle" ' + (locked ? 'disabled' : '') + '>' + highlightMatches(r.name) + '</button>' +
     check +
     '<span class="food" aria-hidden="true">' + (shop ? food(r.name) : reminderIcon(r.name)) + '</span>' +
-    (shop ? item : '<button class="item taskMeta" ' + (locked ? 'disabled' : '') + '>' +
-      (renderMeta(r, false, source) || '<small>' + ru('Без даты','No date') + '</small>') + '</button>') +
-    (shop ? '' : '<div class="taskActions">') +
+    '<button class="item taskMeta" aria-label="'+escapeHTML([r.name,r.qty].filter(Boolean).join(' '))+'" ' + (locked ? 'disabled' : '') + '>' +
+      (renderMeta(r, shop, source) || (shop ? '' : '<small>' + ru('Без даты','No date') + '</small>')) + '</button>' +
+    '<div class="taskActions">' +
     (priv ? '' : peopleButtons(r, shop)) +
     action +
-    (shop ? '' : '</div>') +
+    '</div>' +
     '</div>'
   )
 }
@@ -1255,11 +1251,12 @@ function buyModal(r) {
     ru('Купить', 'Buy'),
     '<textarea id="rename" rows="1" maxlength="12000" placeholder="' +
       ru('Что купить?', 'What to buy?') +
-      '"></textarea><input id="quantity" maxlength="60" placeholder="' +
+      '"></textarea><div class="measureBox"><input id="quantity" inputmode="decimal" maxlength="60" placeholder="' +
       ru('Кол-во', 'Qty') +
       '" aria-label="' +
       ru('Количество', 'Quantity') +
-      '"><div id="pickedGoods" hidden></div><div class="foodTabs"></div><div class="bar orderHead"><b id="popular"></b></div><div class="grid grocery"></div><small id="warning" role="status"></small><button id="save" class="primary wide"></button>' +
+      '"><select id="measure" aria-label="'+ru('Единица измерения','Unit')+'">'+
+      measures.map((row,i)=>'<option value="'+i+'">'+row[en?1:0]+'</option>').join('')+'</select></div><div id="pickedGoods" hidden></div><div class="foodTabs"></div><div class="bar orderHead"><b id="popular"></b></div><div class="grid grocery"></div><small id="warning" role="status"></small><button id="save" class="primary wide"></button>' +
       (r ? '<button class="wide danger" id="remove">' + ru('Удалить', 'Delete') + '</button>' : '')
   )
   const field = $('#rename'),
@@ -1269,7 +1266,17 @@ function buyModal(r) {
     grid = $('.grocery'),
     tabs = $('.foodTabs')
   field.value = r?.name || ''
-  qty.value = r?.qty || ''
+  const unit=$('#measure')
+  function setAmount(raw){
+    const [number,index]=quantityParts(raw)
+    qty.value=number
+    unit.value=String(Math.max(0,index))
+    unit.hidden=index<0 && !!number
+    qty.inputMode=unit.hidden?'text':'decimal'
+  }
+  setAmount(r?.qty)
+  qty.oninput=()=>{if(!qty.value)unit.hidden=false;update()}
+  unit.onchange=()=>{if(!qty.value.trim())qty.value='1';update()}
   let group = -1,
     fromTile = false
   const basket = new Map()
@@ -1301,7 +1308,14 @@ function buyModal(r) {
   }
   let options=suggestions()
   attachMic(field, text => {
-    field.value = productName(text)
+    const spoken=productName(text)
+    const rows=r?[quantityOf(spoken)]:parseGoods(spoken)
+    if(rows.length){
+      for(const row of rows.slice(0,-1))basket.set(norm(row.name),row)
+      const last=rows.at(-1)
+      field.value=last.name
+      if(last.qty||!r)setAmount(last.qty)
+    }else field.value=spoken
     field.oninput()
   })
   const cycle = headerTools(r, true, () => {}, null, priv)
@@ -1319,7 +1333,10 @@ function buyModal(r) {
   }
   function current() {
     const result = items()
-    if (qty.value.trim() && result.length) result[0].qty = qty.value.trim()
+    if (result.length && qty.value.trim() && !result[0].qty) {
+      const raw=qty.value.trim()
+      result[0].qty=/^\d+(?:[.,]\d+)?$/.test(raw)?raw+' '+measures[Number(unit.value)][en?1:0]:raw
+    }
     return result
   }
   function update() {
@@ -1346,7 +1363,7 @@ function buyModal(r) {
   }
   function fill() {
     const input = productName(field.value)
-    const q = fromTile ? '' : norm(quantityOf(input.split(/[,;\n]/).pop()).name)
+    const q = fromTile ? '' : norm(quantityOf(input.split(/(?<!\d),|,(?!\d)|[;\n]/).pop()).name)
     const seen = active()
     $('#popular').textContent = q
       ? ru('Подсказки', 'Suggestions')
@@ -1383,7 +1400,7 @@ function buyModal(r) {
   function collect() {
     if (!r) for (const item of current()) if (item.name) basket.set(norm(item.name), item)
     field.value = ''
-    qty.value = ''
+    setAmount('')
   }
   tabs.innerHTML = [ru('Частые', 'Frequent'), ...pantry.map(f => f[en ? 1 : 0])]
     .map((v, i) => '<button data-cat="' + (i - 1) + '">' + v + '</button>')
@@ -1416,7 +1433,7 @@ function buyModal(r) {
     }
     if (!r && fromTile && norm(field.value) === key) {
       field.value = ''
-      qty.value = ''
+      setAmount('')
       update()
       return
     }
@@ -1424,7 +1441,7 @@ function buyModal(r) {
     if (!r && wasFiltered) {
       const values = current()
       for (const v of values.slice(0, -1)) basket.set(norm(v.name), v)
-      qty.value = values.at(-1)?.qty || ''
+      setAmount(values.at(-1)?.qty)
     }
     field.value = name
     fromTile = true
@@ -1470,6 +1487,14 @@ function buyModal(r) {
   field.oninput = () => {
     fromTile = false
     fill()
+  }
+  field.onblur=()=>{
+    const rows=items()
+    if(rows.length===1 && rows[0].qty){
+      field.value=rows[0].name
+      setAmount(rows[0].qty)
+      update()
+    }
   }
   field.onkeydown = e => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {

@@ -471,3 +471,22 @@ test('Brands, bilingual aliases, suggestions and everyday actions', () =>
     assert.equal(reminderIcon('Собрать чемодан'),'🧳')
     assert.equal(reminderIcon('Сходить на плавание'),'🏊')
   `))
+
+test('Spoken amounts survive shopping, decimals, packaging and editing', () =>
+  run(`
+    const rows=parseGoods('купить три килограмма картошки, молоко 1,5 литра и двести пятьдесят граммов сыра')
+    assert.equal(rows.length,3)
+    assert.equal(rows[0].qty,'3 кг')
+    assert.equal(rows[0].name,'картошки')
+    assert.equal(rows[1].qty,'1,5 л')
+    assert.equal(rows[2].qty,'250 г')
+    for(const [input,expected] of [
+      ['пол-литра воды','0.5 л'],['дві упаковки кави','2 уп'],['чай 100г','100 г'],
+      ['two bottles water','2 bottles'],['полкило риса','0.5 кг'],['сыр двести пятьдесят грамм','250 г'],
+      ['3 бутылки воды по 1,5 л','3 бут × 1,5 л'],['Поляна Квасова 8',''],['iPhone 15','']
+    ])assert.equal(quantityOf(input).qty,expected,input)
+    assert.equal(quantityParts('3 килограмма')[1],1)
+    assert.equal(quantityParts('2')[1],0)
+    assert.equal(quantityParts('2 уп × 100 г')[0],'2 уп × 100 г')
+    assert.equal(quantityParts('любая фасовка')[0],'любая фасовка')
+  `))

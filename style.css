@@ -786,24 +786,24 @@ dialog #sheetBack:active { background:var(--accent-bg) }
 .columns .row .forMe { font-size:11px; font-weight:600; color:var(--accent) }
 
 /* The top line names the reminder. The second line holds its controls and time. */
-#reminders .taskRow {
+:is(#reminders,#shopping) .taskRow {
   display:grid; grid-template-columns:31px 28px minmax(0,1fr) auto;
   grid-template-rows:auto auto; column-gap:0; align-items:center;
   padding:6px 0 2px; min-height:0;
 }
-#reminders .taskTitle {
+:is(#reminders,#shopping) .taskTitle {
   grid-area:1/1/2/4; width:100%; display:block; padding:4px 3px 0; text-align:left; min-height:25px;
   color:var(--ink); font-size:16px; font-weight:520; line-height:1.33;
   letter-spacing:-.23px; white-space:pre-wrap; overflow-wrap:anywhere; border-radius:6px
 }
-#reminders .taskRow [data-check] { grid-area:2/1; min-height:42px; width:40px; margin-left:-7px; display:grid; place-items:center }
-#reminders .taskRow .food { grid-area:2/2; width:24px; min-width:24px; margin:0; line-height:1 }
-#reminders .taskRow .item.taskMeta { grid-area:2/3; padding:2px 0 2px 4px; min-height:42px; text-align:left; overflow-wrap:anywhere }
-#reminders .taskMeta small { margin:0; line-height:1.38 }
-#reminders .taskMeta .when svg { vertical-align:-3px; margin-right:4px }
-#reminders .taskActions { grid-area:1/4/3/5; display:flex; align-items:center; padding-left:4px }
-#reminders details .taskTitle { text-decoration:line-through; color:var(--dim) }
-#reminders .taskTitle:disabled,#reminders .taskMeta:disabled { opacity:1 }
+:is(#reminders,#shopping) .taskRow [data-check] { grid-area:2/1; min-height:42px; width:40px; margin-left:-7px; display:grid; place-items:center }
+:is(#reminders,#shopping) .taskRow .food { grid-area:2/2; width:24px; min-width:24px; margin:0; line-height:1 }
+:is(#reminders,#shopping) .taskRow .item.taskMeta { grid-area:2/3; padding:2px 0 2px 4px; min-height:42px; text-align:left; overflow-wrap:anywhere }
+:is(#reminders,#shopping) .taskMeta small { margin:0; line-height:1.38 }
+:is(#reminders,#shopping) .taskMeta .when svg { vertical-align:-3px; margin-right:4px }
+:is(#reminders,#shopping) .taskActions { grid-area:1/4/3/5; display:flex; align-items:center; padding-left:4px }
+:is(#reminders,#shopping) details .taskTitle { text-decoration:line-through; color:var(--dim) }
+:is(#reminders,#shopping) .taskTitle:disabled,:is(#reminders,#shopping) .taskMeta:disabled { opacity:1 }
 body { --group-ink:#7862c7 }
 body[data-list-tone="1"] { --group-ink:#148967 }
 body[data-list-tone="2"] { --group-ink:#367bc3 }
@@ -862,3 +862,11 @@ body[data-list-tone="5"] { --group-ink:#258797 }
 .googleInfo summary span { color:var(--dim); font-size:13px }
 .googleInfo small { display:block; color:var(--dim); line-height:1.45; padding-bottom:8px }
 #googleAccess[aria-busy=true] { min-height:48px }
+
+#shopping .taskMeta .amount { margin:0; max-width:100%; overflow-wrap:anywhere }
+#content:has(#quantity) #rename { width:calc(100% - 49px); padding-inline:12px }
+.measureBox { display:flex; align-items:center; width:fit-content; max-width:100%; background:var(--soft); border-radius:13px; margin:6px 0 10px; overflow:hidden }
+#content .measureBox #quantity,#content .measureBox #measure { position:static; border:none; border-radius:0; min-height:44px; height:44px; margin:0; padding:0 9px; background:transparent; font-size:16px; color:var(--ink); width:76px }
+#content .measureBox #measure { width:auto; font-size:14px; border-left:1px solid var(--line) }
+#content .measureBox #measure[hidden] { display:none }
+#content .measureBox:has([hidden]) #quantity { width:145px }
