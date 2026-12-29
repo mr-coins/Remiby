@@ -765,3 +765,22 @@ dialog .heading #closeModal:focus-visible { outline:2px solid var(--accent) }}
 .spaceMenu input { width:100%; min-width:0 }
 
 .visibility #everyone { overflow:hidden; min-width:0; overflow-wrap:anywhere }
+
+/* Nested settings use the same bottom reach zone as primary actions. */
+dialog[open]:has(>#sheetBack) { display:flex; flex-direction:column; overflow:hidden; max-height:min(94dvh,calc(var(--keyboard-room,100dvh) - 10px)); padding-bottom:0 }
+dialog:has(>#sheetBack) > .heading { flex:none }
+dialog:has(>#sheetBack) > #content { overflow:auto; min-height:0; overscroll-behavior:contain; padding-bottom:10px }
+dialog:has(>#sheetBack) .profileActions { padding-bottom:6px }
+dialog:has(>#sheetBack) #content:has(.profileScroll) { overflow:hidden; padding-bottom:0 }
+dialog #sheetBack { width:100%; display:flex; align-items:center; justify-content:center; flex:none; gap:7px; min-height:52px; padding:12px 0 max(14px,env(safe-area-inset-bottom)); color:var(--ink); font-size:15px; font-weight:550; background:none; box-shadow:none; border:0; border-radius:0; border-top:1px solid var(--line) }
+dialog #sheetBack svg,.selfCard>svg { width:20px; height:20px; color:var(--dim); flex:none }
+dialog #sheetBack:active { background:var(--accent-bg) }
+#content .selfCard { width:100%; margin:0 0 14px; text-align:left; color:var(--ink); background:var(--soft); border:0; border-radius:16px; padding:10px 12px; gap:12px }
+#content .selfCard span:nth-child(2) { flex:1; overflow-wrap:anywhere }
+.columns .row .food { width:27px; min-width:27px; font-size:19px }
+.columns .row .food svg { max-width:24px; max-height:24px }
+.columns .row button[data-people]:is(.requested,.assigned) { opacity:1; width:34px }
+.columns .row button[data-people] svg.portrait { width:25px; height:25px }
+.columns .row .assigned:after { display:none }
+.columns .row .assigned svg.portrait { outline:1.5px solid var(--accent); outline-offset:1px; border-radius:50% }
+.columns .row .forMe { font-size:11px; font-weight:600; color:var(--accent) }

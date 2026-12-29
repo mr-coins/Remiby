@@ -23,7 +23,48 @@ ${shop ? '<path fill="#ffbe74" d="M51 61 29 25Q24 9 40 15L69 56M35 33l8-5M42 45l
 const dialog = $('dialog'),
   content = $('#content'),
   notice = $('#notice')
+// Mirror nested sheets in the browser history. Store only route depth, never invitation keys.
+const sheetId = crypto.randomUUID()
+let sheetPath = [], returning = false
+function sheetRoute(...path) {
+  if (!returning && path.length < sheetPath.length) {
+    history.go(path.length - sheetPath.length)
+    return
+  }
+  if (!returning) for (let i = sheetPath.length; i < path.length; i++)
+    history.pushState({ sheetId, depth: i + 1 }, '')
+  sheetPath = path
+  if (path.length < 2) return
+  const back = document.createElement('button')
+  back.id = 'sheetBack'
+  back.innerHTML = navBack + ru('Назад', 'Back')
+  back.onclick = () => history.back()
+  dialog.append(back)
+}
+window.addEventListener('popstate', e => {
+  if (!sheetPath.length) return
+  const depth = e.state?.sheetId === sheetId ? e.state.depth : 0
+  if (!depth || depth > sheetPath.length) {
+    sheetPath = []
+    dialog.close()
+    return
+  }
+  returning = true
+  try { sheetPath[depth - 1]() } finally { returning = false }
+})
+dialog.addEventListener('cancel', e => {
+  if (!sheetPath.length) return
+  e.preventDefault()
+  history.back()
+})
+dialog.addEventListener('close', () => {
+  if (dialog.open || !sheetPath.length) return
+  const depth = sheetPath.length
+  sheetPath = []
+  if (history.state?.sheetId === sheetId) history.go(-depth)
+})
 function modal(title, html) {
+  $('#sheetBack')?.remove()
   dialog.querySelector('.dialogAction')?.remove()
   $('.heading .tools')?.remove()
   $('#modalTitle').textContent = title
@@ -75,7 +116,10 @@ function commit() {
   if (family && connected)
     for (const k of ['tasks', 'goods']) {
       const old = new Set(base[k].map(x => x.id))
-      for (const x of db[k]) if (!old.has(x.id) && !x.author) x.author = selfId
+      for (const x of db[k]) if (!old.has(x.id) && !x.author) {
+        x.author = selfId
+        if (invite) x.assignee = 'owner'
+      }
     }
   if (family && connected && JSON.stringify(base) !== JSON.stringify(shareData())) {
     dirty = true
@@ -298,7 +342,7 @@ function eligible(shop) {
 }
 function person(id) {
   if (!id) return { avatar: 0, name: ru('Автор неизвестен', 'Unknown author') }
-  if (id === 'owner') return { avatar: 0, name: ru('Владелец', 'Owner') }
+  if (id === 'owner') return { avatar: hostProfile.avatar, name: hostProfile.name || ru('Владелец', 'Owner') }
   return roster.find(x => x.id === id) || { avatar: 0, name: ru('Бывший участник', 'Former member') }
 }
 function displayName(id) {
@@ -332,7 +376,7 @@ function peopleButtons(r, shop) {
   if (!family) return ''
   const other = r.author && r.author !== selfId && (r.author === 'owner' || roster.some(m => m.id === r.author))
   const author = other
-    ? '<button data-people aria-label="' +
+    ? '<button data-people class="requested" aria-label="' +
       ru('Автор', 'Requested by') +
       ' ' +
       escapeHTML(person(r.author).name) +
@@ -341,13 +385,13 @@ function peopleButtons(r, shop) {
       '</button>'
     : ''
   const canDelegate = !invite && eligible(shop).length > 0
-  const assigned = r.assignee && (canDelegate || (invite && r.assignee !== selfId))
+  const assigned = r.assignee && (canDelegate || invite) && (!other || r.assignee !== r.author)
     ? '<button data-people class="assigned" aria-label="' +
       ru('Отвечает', 'Assigned to') +
       ' ' +
       escapeHTML(person(r.assignee).name) +
       '">' +
-      portrait(person(r.assignee).avatar) +
+      (r.assignee === selfId ? '<span class="forMe">' + ru('Мне', 'Me') + '</span>' : portrait(person(r.assignee).avatar)) +
       '</button>'
     : canDelegate && !r.done
       ? '<button data-people class="assign" aria-label="' +
@@ -365,7 +409,7 @@ function assignmentMenu(r, shop) {
       '</h3><small>' +
       ru('Автор', 'Requested by') +
       '</small><p>' +
-      displayName(r.author) +
+      displayName(r.author) + (spaceName ? ' · ' + escapeHTML(spaceName) : '') +
       '</p>' +
       (invite || r.done || !eligible(shop).length
         ? '<small>' +
@@ -768,7 +812,7 @@ function renderRow(r, shop, guest, priv, source) {
     escapeHTML(r.id) +
     '">' +
     check +
-    (shop ? '<span class="food" aria-hidden="true">' + food(r.name) + '</span>' : '') +
+    '<span class="food" aria-hidden="true">' + (shop ? food(r.name) : reminderIcon(r.name)) + '</span>' +
     item +
     (priv ? '' : peopleButtons(r, shop)) +
     action +
@@ -2219,6 +2263,7 @@ function settings() {
       ru('Звук Remiby работает в открытом приложении.', 'Remiby sound plays while the app is open.') +
       '</small></details></div></div>'
   )
+  sheetRoute(settings)
   if (family && connected && !invite) {
     $('#install').insertAdjacentHTML(
       'afterend',

@@ -132,6 +132,14 @@ const pantry = [
     '🧻 Полотенца/Paper towels|🧽 Тряпки/Cloths|🧴 Кондиционер для белья/Fabric softener|🧼 Капсулы для стирки/Laundry pods|🧴 Чистящее средство/Cleaner|🧴 Жидкое мыло/Liquid soap|🪥 Зубная щётка/Toothbrush|🧴 Дезодорант/Deodorant|🪒 Бритва/Razor|🧻 Влажные салфетки/Wet wipes|🩹 Пластыри/Bandages|🧻 Прокладки/Pads|🧴 Крем/Cream lotion|🧻 Фольга/Foil|🧤 Перчатки/Gloves|🐈 Наполнитель для кота/Cat litter|🧼 Таблетки для посудомойки/Dishwasher tablets'
   ]
 ]
+pantry.push(
+  ['Авто','Car','🔋 Аккумулятор/Car battery|🛢️ Моторное масло/Engine oil|⚙️ Запчасти/Spare parts|🛞 Шины/Tires|🛞 Диски/Wheels|🔧 Свечи зажигания/Spark plugs|🧰 Домкрат/Car jack|🧯 Огнетушитель/Fire extinguisher|🚘 Дворники/Wiper blades|💧 Омыватель/Washer fluid|🛢️ Антифриз/Antifreeze|⛽ Бензин/Gasoline|🔧 Фильтр масляный/Oil filter|🛞 Тормозные колодки/Brake pads|🚗 Чехлы для авто/Seat covers'],
+  ['Техника','Tech','🔌 Зарядка/Charger|🔌 Кабель USB/USB cable|🔋 Пауэрбанк/Power bank|🎧 Наушники/Headphones|📱 Телефон/Phone|📱 Чехол для телефона/Phone case|💻 Ноутбук/Laptop|🖥️ Монитор/Monitor|🖱️ Мышка/Mouse|⌨️ Клавиатура/Keyboard|💾 Оперативная память/RAM|💾 SSD/SSD|💾 Флешка/USB stick|🖨️ Картридж/Ink cartridge|📶 Роутер/Router|🎮 Геймпад/Gamepad|🔌 Удлинитель/Extension cord|🔊 Колонка/Speaker|🎙️ Микрофон/Microphone|📷 Камера/Camera|⌚ Смарт-часы/Smartwatch'],
+  ['Ремонт','DIY','🔨 Молоток/Hammer|🪛 Отвёртка/Screwdriver|🔧 Гаечный ключ/Wrench|🔩 Саморезы/Screws|🔩 Гайки/Nuts and bolts|🪚 Пила/Saw|🧰 Дрель/Drill|🧰 Инструменты/Tools|📏 Рулетка/Tape measure|🪜 Стремянка/Ladder|🪣 Краска/Paint|🖌️ Кисть/Paintbrush|🧴 Клей/Glue|🧱 Цемент/Cement|🪵 Доски/Planks|💡 Светильник/Lamp|🔐 Замок/Lock|🚿 Смеситель/Faucet|🪴 Грунт/Potting soil|🌱 Семена/Seeds'],
+  ['Одежда','Clothing','👕 Футболка/T-shirt|👔 Рубашка/Shirt|👖 Джинсы/Jeans|👗 Платье/Dress|🧥 Куртка/Jacket|🧦 Носки/Socks|👟 Кроссовки/Sneakers|🥾 Ботинки/Boots|🧢 Кепка/Cap|🧣 Шарф/Scarf|🧤 Перчатки/Gloves|🩳 Шорты/Shorts|👜 Сумка/Bag|🎒 Рюкзак/Backpack|☂️ Зонт/Umbrella|🕶️ Солнцезащитные очки/Sunglasses'],
+  ['Аптека','Pharmacy','💊 Лекарства/Medicine|🌡️ Термометр/Thermometer|🩹 Бинт/Bandage|🧴 Антисептик/Antiseptic|💊 Витамины/Vitamins|🩺 Тонометр/Blood pressure monitor|😷 Маска/Face mask|💧 Капли/Drops|🧴 Сироп/Syrup|🩹 Вата/Cotton wool'],
+  ['Дети и досуг','Kids & leisure','🧸 Игрушка/Toy|🧩 Пазл/Puzzle|🧱 Конструктор/Building blocks|🍼 Бутылочка/Baby bottle|🧸 Мишка/Teddy bear|📚 Книги/Books|📓 Тетрадь/Notebook|✏️ Карандаши/Pencils|🖊️ Ручки/Pens|✂️ Ножницы/Scissors|🎨 Фломастеры/Markers|📎 Скрепки/Paper clips|⚽ Мяч/Ball|🚲 Велосипед/Bicycle|🏊 Очки для плавания/Swim goggles|🏸 Ракетка/Racket|🎁 Подарок/Gift|💐 Цветы/Flowers|🎈 Шарики/Balloons|🎂 Торт на заказ/Birthday cake']
+)
 const groups = [
   /молоко|сыр|йогурт|сметан|творог|яйца|сливк|кефир|^масло$/,
   /картош|морков|помидор|огур|капуст|лук|банан|яблок|зелень|чеснок|апельс|лимон|мандари|груш|виноград|клубник|голубик|авокад|брокк|перец|гриб|баклаж|кукуруз|салат|свекл|кабач/,
@@ -157,15 +165,90 @@ const productIndex = new Map()
 for (const f of foods)
   for (const label of f.slice(1, 3)) if (!productIndex.has(norm(label))) productIndex.set(norm(label), f)
 const foodPatterns = [...new Set([...extraFoods, ...foods])].map(f => [new RegExp(f[3]), f])
+// Specific phrases take priority over single words such as oil and cream.
+const goodsHints = [
+  [5,'🔧',/фильтр.*масл|маслян.*фильтр|oil filter/],
+  [5,'🛢️',/масл.*(?:авто|машин|мотор|двигател)|(?:мотор|авто|двигател).*масл|(?:motor|engine|car) oil/],
+  [5,'🛞',/(?:^| )шин[аыуе]|покрыш|резин.*(?:зим|лет|машин)|колодк|brake pad|tires?/],
+  [5,'⚙️',/запчаст|подшипник|ремень грм|автозап|spare parts?/],
+  [5,'🔋',/аккумулятор|car battery/],
+  [4,'🔋',/батаре[йек]|batter(?:ies|y)/],
+  [4,'👶',/памперс|подгуз|diapers?/],
+  [6,'🔌',/кабел|зарядн|переходник|блок питан|usb[- ]?c|charger|cable/],
+  [6,'💾',/оперативн.*памят|оперативк|флешк|накопител|карт[ау] памяти|ssd/],
+  [6,'🎧',/наушник|гарнитур|earbuds/],
+  [6,'📱',/смартфон|телефон|айфон|iphone/],
+  [7,'🔩',/саморез|шуруп[аыов ]|болт[ыаов ]|дюбел|гвозд/],
+  [7,'🧰',/инструмент|дрел|перфоратор|шуруповерт/],
+  [8,'👟',/кроссов|обув|кед[ыа]|sneaker/],
+  [8,'🧦',/носк[иао]|socks?/],
+  [9,'💊',/лекарств|витамин|таблетк(?!.*(?:стир|посуд))|ибупрофен|парацетамол|пилюл|medicin/],
+  [10,'🧸',/игруш|кукл|toys?/],
+  [10,'🎁',/подар|сувенир|gift/],
+  [10,'💐',/цвет[ыо]|букет|flowers?/],
+  [10,'📚',/книг|учебник|books?/]
+]
 function foodInfo(s) {
   const q = norm(s)
   if (productIndex.has(q)) return productIndex.get(q)
+  const hint = goodsHints.find(([, , re]) => re.test(q))
+  if (hint) return [hint[1], q, q, '', hint[0]]
   const product = q.split(/\s+(?:для|for)\s+/, 1)[0]
   if (product !== q) return foodInfo(product)
   if (/ножк|окороч|голен|бедр|legs|drumstick|thigh/.test(q)) return ['🍗', '', '', '', 2]
   if (/ошеек|ошейк|свин.*ше[яю]|pork neck/.test(q)) return ['🥩', '', '', '', 2]
   if (/лобстер|омар|lobster/.test(q)) return ['🦞', '', '', '', 2]
   if (/семеч/.test(q)) return ['🌻', '', '', '', 3]
-  return foodPatterns.find(([pattern]) => pattern.test(q))?.[1] || ['🛍️', '', '', '', 5]
+  return foodPatterns.find(([pattern]) => pattern.test(q))?.[1] || ['🛍️', '', '', '', pantry.length]
 }
 const food = name => foodInfo(name)[0]
+
+const actionIcons = [
+ ['📞',/звон|набрать номер|набрать мам|call|phone/],
+ ['✉️',/написа|отправ.*(?:сообщ|письм)|ответить|поздрав|email|message|text /],
+ ['💸',/оплат|заплат|(?:^| )плат[ие]|деньг|денег|долг|перевести|перечисл|счет|аренд|кредит|банк|грив|pay|money|rent|debt/],
+ ['🚿',/(?:^| )душ(?:$|[ аеу])|искупа|помыться|помыть голов|shower|bath/],
+ ['🪥',/чистить зуб|почистить зуб|brush teeth/],
+ ['🦷',/стоматолог|зубно|dentist/],
+ ['💊',/таблет|лекарств|витамин|капл[иью]|pill|medicin/],
+ ['🩺',/врач|поликлиник|анализы|больниц|доктор|давлени|doctor|clinic/],
+ ['⏰',/просну|разбуд|подъем|встать|wake up/],
+ ['🌙',/спать|отбой|sleep/],
+ ['🧹',/пылесос|пыль|убор|убрать|подмест|мыть пол|vacuum|clean/],
+ ['🧺',/стир|постира|белье|погладить|laundry/],
+ ['🗑️',/мусор|trash|garbage/],
+ ['🪴',/полить|полив|рассад|растени|water.*plant/],
+ ['🐕',/погулять с|выгул|собак|walk.*dog/],
+ ['🐾',/кормить|покорм|ветеринар|feed|vet appointment/],
+ ['🏊',/плаван|плавань|бассейн|swim/],
+ ['🏋️',/трениров|спортзал|фитнес|gym|workout/],
+ ['🏃',/пробеж|бегать|побегать|jogging|go running/],
+ ['🚶',/прогул|пройтись|walk/],
+ ['🍳',/приготов|размороз|готовить|сварить|испечь|cook|defrost/],
+ ['🍽️',/завтрака|обед|ужин|поесть|breakfast|lunch|dinner/],
+ ['💧',/выпить вод|пить вод|drink water/],
+ ['🛒',/купить|покуп|заказат|магазин|shopping|buy /],
+ ['📦',/посылк|доставк|почт[ау]|parcel|delivery/],
+ ['⛽',/заправ|refuel/],
+ ['🚗',/машин|авто|(?:^| )сто(?: |$)|шиномонтаж|парков|drive|car service/],
+ ['✈️',/самолет|рейс|аэропорт|flight|airport/],
+ ['🚆',/поезд[а ]|вокзал|train station/],
+ ['🎂',/день рожден|днем рожден|birthday/],
+ ['🎁',/подар|gift/],
+ ['🤝',/встреч|совещан|собеседован|митинг|meeting|interview/],
+ ['🎓',/школ|учеб|урок|заняти|экзамен|school|exam/],
+ ['🧸',/садик|детсад|ребенк|дочк|детей|kindergarten/],
+ ['🎮',/игр[уаы]|гейм|gaming/],
+ ['💻',/проект|работ|сайт|сервер|программ|project|work /],
+ ['📄',/документ|паспорт|заявлен|договор|распечат|document|passport/],
+ ['🔧',/почин|отремонт|ремонт|замен|исправ|repair|fix /],
+ ['🔌',/заряд|отключ|выключ|включ|charge|turn off/],
+ ['🔑',/ключи|закрыть дверь|keys|lock door/],
+ ['📚',/читать|книг|read /]
+]
+function reminderIcon(name){
+ const text=norm(name)
+ const action=actionIcons.find(([,pattern])=>pattern.test(text))
+ if(action)return action[0]
+ return productIndex.get(text)?.[0] || '🔔'
+}

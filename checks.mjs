@@ -392,3 +392,21 @@ test('First Google connection creates hidden backup and subsequent saves reuse i
  assert.equal(requests[2].opts.method,'PATCH')
  assert.match(requests[2].url,/files\/file1/)
 })
+
+test('Icons respect product context, language and the action in reminders', () =>
+  run(`
+    assert.equal(food('масло для машины'),'🛢️')
+    assert.equal(food('сливочное масло'),'🧈')
+    assert.equal(food('купить запчасти'),'⚙️')
+    assert.equal(food('батарейки для игрушки'),'🔋')
+    assert.equal(food('Тормозные колодки'),'🛞')
+    assert.equal(food('игрушка'),'🧸')
+    assert.equal(food('USB cable'),'🔌')
+    assert.equal(foodInfo('неизвестный предмет')[4],pantry.length)
+    assert.equal(reminderIcon('принять душ'),'🚿')
+    assert.equal(reminderIcon('позвонить в банк'),'📞')
+    assert.equal(reminderIcon('вернуть деньги'),'💸')
+    assert.equal(reminderIcon('полить цветы'),'🪴')
+    assert.equal(reminderIcon('Call Alex'),'📞')
+    assert.equal(reminderIcon('проверить идею'),'🔔')
+  `))

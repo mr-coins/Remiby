@@ -26,7 +26,7 @@ let invite = null,
 let base = { tasks: [], goods: [] }
 const family = ['/family', '/family.html', '/family/'].includes(location.pathname)
 let space = family ? sessionStorage.getItem('remiby.space') || '' : ''
-let spaceName = ''
+let spaceName = '', hostProfile = { name:'', avatar:0 }
 if (family) {
   const fragment = location.hash.slice(1)
   if (fragment === 'own' || fragment === 'import' || fragment === 'manage') {
@@ -117,7 +117,8 @@ async function sync(rotate = false) {
       )
         location.hash = ''
 
-      const peopleChanged = JSON.stringify(roster) !== JSON.stringify(res.roster)
+      const peopleChanged = JSON.stringify(roster) !== JSON.stringify(res.roster) || JSON.stringify(hostProfile) !== JSON.stringify(res.hostProfile)
+      hostProfile = res.hostProfile || { name:'', avatar:0 }
       selfId = res.self
       roster = res.roster || []
       if (!filterKey) {
@@ -252,9 +253,12 @@ function startFamily() {
         actionButton('joinList', ru('Присоединиться', 'Join list'), 'primary') +
         '</div>'
     )
-    const selected = bindRoles()
+    const selected = bindRoles(0, localStorage.getItem('remiby.nickname') || '')
     $('#joinList').onclick = () => {
       joining = selected()
+      const nickname = $('#memberName').value.trim()
+      if (!nickname && !joining.avatar) joining.name = ''
+      if (nickname) localStorage.setItem('remiby.nickname',nickname)
       waiting = false
       dialog.close()
       sync()
@@ -599,6 +603,7 @@ function personalFamily() {
       (!known ? actionButton('manage', ru('Открыть список', 'Open existing list')) : '') +
       '<small id="creationStatus"></small>'
   )
+  sheetRoute(settings, personalFamily)
   $('#manage').onclick = () => (location.href = familyOrigin + '/family#manage')
   $('#createFamily').onclick = () => {
     if (transfer && !transfer.closed) {
@@ -632,6 +637,7 @@ async function updateGroup(op, details) {
   content.inert = true
   try {
     const out = await request(op, details)
+    hostProfile = out.hostProfile || hostProfile
     members = out.members
     code = out.code
     roster = out.roster
@@ -681,6 +687,7 @@ function memberCard(m) {
       actionButton('apply', ru('Сохранить', 'Save'), 'primary') +
       '</div>'
   )
+  sheetRoute(settings, spaceMenu, familyMenu, () => memberCard(m))
   const selected = bindRoles(m.avatar, m.name)
   $('#scope').value = m.scope
   $('#scope').onchange = () =>
@@ -775,9 +782,7 @@ function familyMenu(fresh = false) {
         : '')
   } else if (invite && connected) {
     body =
-      '<h3>' +
-      escapeHTML(label || title) +
-      '</h3><p>' +
+      '<p>' +
       scopeName(access.scope) +
       '</p><small>' +
       [
@@ -795,7 +800,14 @@ function familyMenu(fresh = false) {
       ru('Проверьте подключение или запросите новую ссылку.', 'Check the connection or request a new link.') +
       '</p>'
   if (invite && offer) body += actionButton('takeOwnership', ru('Принять владение', 'Accept ownership'))
-  modal(title, body)
+  const profile = invite ? roster.find(m => m.id === selfId) : hostProfile
+  const myCard = profile && connected ? '<button class="person selfCard" id="editSelf"><span>' +
+    portrait(profile.avatar) + '</span><span>' + escapeHTML(profile.name || ru('Мой профиль','My profile')) +
+    '<small>' + (invite ? ru('Вы','You') : ru('Владелец','Owner')) + '</small></span>' + chevron + '</button>' : ''
+  modal(title, myCard + body)
+  const path = host ? [settings,spaceMenu,familyMenu] : [settings,familyMenu]
+  sheetRoute(...path)
+  if ($('#editSelf')) $('#editSelf').onclick=()=>editSelf(profile,path)
   if ($('#takeOwnership'))
     $('#takeOwnership').onclick = async () => {
       if (
@@ -856,6 +868,7 @@ function familyMenu(fresh = false) {
 
 async function spaceMenu(){
   modal(ru('Семья и общий доступ','Family & sharing'),'<div class="spaceMenu" id="spaces"></div>')
+  sheetRoute(settings,spaceMenu)
   const root=$('#spaces')
   const choose=id=>{
     if(dirty) return toast(ru('Идёт сохранение','Saving changes'))
@@ -877,6 +890,7 @@ async function spaceMenu(){
     root.insertAdjacentHTML('beforeend',actionButton('newSpace',icon('plus')+ru('Создать список','Create list')))
     $('#newSpace').onclick=()=>{
       modal(ru('Новый список','New list'),'<form class="spaceMenu" id="spaceForm"><input required maxlength="40" aria-label="'+ru('Название','Name')+'" placeholder="'+ru('Например, друзья','For example, friends')+'"><button class="primary">'+ru('Создать','Create')+'</button><small role="alert"></small></form>')
+      sheetRoute(settings,spaceMenu,()=>$('#newSpace')?.click())
       const form=$('#spaceForm'), field=form.querySelector('input'), submit=form.querySelector('button')
       form.onsubmit=async e=>{
         e.preventDefault()
@@ -898,4 +912,30 @@ async function spaceMenu(){
       }
     }
   }catch{root.append(ru('Нет связи','Offline'))}
+}
+
+function editSelf(profile,path) {
+  modal(ru('Мой профиль','My profile'),'<div class="profileScroll">'+rolePanel()+'</div><div class="profileActions">'+
+    actionButton('saveSelf',ru('Сохранить','Save'),'primary')+'</div>')
+  sheetRoute(...path,()=>editSelf(profile,path))
+  const readProfile=bindRoles(profile.avatar,profile.name || localStorage.getItem('remiby.nickname') || '')
+  const button=$('#saveSelf')
+  button.onclick=async()=>{
+    const value=readProfile()
+    const nickname=$('#memberName').value.trim()
+    if(!nickname && !value.avatar) value.name=''
+    button.disabled=true
+    try{
+      const out=await request('myProfile',value)
+      hostProfile=out.hostProfile
+      roster=out.roster
+      label=out.label
+      localStorage.setItem('remiby.nickname',nickname)
+      render()
+      if(button.isConnected && dialog.open)history.back()
+    }catch{
+      button.disabled=false
+      button.textContent=ru('Повторить','Retry')
+    }
+  }
 }

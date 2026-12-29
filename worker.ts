@@ -47,7 +47,7 @@ async function POST(req:Request){
  const platform=['Android','iPhone','iPad','Windows','Mac','Linux'].find(k=>req.headers.get('user-agent')?.includes(k))||'Web'
  const name=typeof b.name==='string'?b.name.trim().slice(0,50):''
  const avatar=Number.isInteger(b.avatar)&&b.avatar>=0&&b.avatar<17?b.avatar:0
- await db.insert(M).values({token:key,publicId:uuid(),owner:group.owner,avatar,device:platform,joined:Date.now(),name:name||platform+' · '+uuid().slice(-4)})
+ await db.insert(M).values({token:key,publicId:uuid(),owner:group.owner,avatar,device:platform,joined:Date.now(),name:name||'Гость · '+uuid().slice(-4)})
  return reply({key})
  }
  if(b.op==='logout'){await db.delete(S).where(eq(S.token,token));return session('')}
@@ -121,10 +121,19 @@ async function POST(req:Request){
  env.DB.prepare('UPDATE members SET owner=? WHERE owner=?'+guard).bind(current,owner,current,newCode),
  env.DB.prepare('DELETE FROM families WHERE owner=?'+guard).bind(owner,current,newCode),
  env.DB.prepare('DELETE FROM remiby_transfers WHERE owner=?'+guard).bind(owner,current,newCode),
+ env.DB.prepare('DELETE FROM remiby_profiles WHERE owner=?'+guard).bind(owner,current,newCode),
+ env.DB.prepare('INSERT OR REPLACE INTO remiby_profiles(owner,name,avatar) SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM families WHERE owner=? AND code=?)').bind(current,member.name,member.avatar,current,newCode),
  env.DB.prepare('DELETE FROM remiby_spaces WHERE id=?'+guard).bind(owner,current,newCode),
  env.DB.prepare('DELETE FROM sessions WHERE owner=?'+guard).bind(owner,current,newCode)
  ])
  return results[0].meta.changes?reply({ok:true}):reply({},409)
+ }
+ if(b.op==='myProfile'){
+ const name=String(b.name||'').trim().slice(0,50)
+ const avatar=b.avatar
+ if(!Number.isInteger(avatar)||avatar<0||avatar>16)return reply({},400)
+ if(guest)await db.update(M).set({name:name||'Гость · '+member.publicId.slice(-4),avatar}).where(and(eq(M.owner,owner),eq(M.token,b.invite)))
+ else await env.DB.prepare('INSERT INTO remiby_profiles(owner,name,avatar) VALUES(?,?,?) ON CONFLICT(owner) DO UPDATE SET name=excluded.name,avatar=excluded.avatar').bind(owner,name,avatar).run()
  }
  const scope=member?.scope||'both'
  const rights={scope,edit:!guest||!!member.editing,remove:!guest||!!member.deleting,complete:!guest||!!member.finish}
@@ -172,7 +181,7 @@ async function POST(req:Request){
  for(const [i,x] of data[k].entries()){
  const was=previous.get(x.id),input=b.data[k][i]
  x.author=was?(was.author||''):self
- const target=guest?(was?.assignee||''):(input.assignee??was?.assignee??'')
+ const target=guest?(was?(was.assignee||''):'owner'):(input.assignee??was?.assignee??'')
  const valid=target===''||target==='owner'||roster.some(m=>m.id===target&&(m.scope==='both'||m.scope===k))
  if(!valid&&target!==was?.assignee)return reply({},400)
  x.assignee=valid?target:''
@@ -213,10 +222,12 @@ async function POST(req:Request){
  const registered=!guest&&(!current!.startsWith('device:')||(await db.select({owner:A.owner}).from(A).where(eq(A.owner,current!))).length>0)
  const data=family.revision===b.rev&&(!guest||(b.scope||'both')===scope)?undefined:JSON.parse(family.payload)
  if(data)for(const k of ['tasks','goods'])if(!visible(k))data[k]=[]
+ const hostProfile=await env.DB.prepare('SELECT name,avatar FROM remiby_profiles WHERE owner=?').bind(owner).first()||{name:'',avatar:0}
  const spaceName=owner.startsWith('space:')?await env.DB.prepare('SELECT name FROM remiby_spaces WHERE id=?').bind(owner).first('name'):null
- return reply({spaceName,offer:guest?hand?.recipient===self:hand?.recipient||null,self,roster:roster.map(({id,name,avatar})=>({id,name,avatar})),registered,rights,members,code:guest?undefined:family.code,label:member?.name,finish:!guest||!!member.finish,rev:family.revision,data})
+ return reply({spaceName,hostProfile,offer:guest?hand?.recipient===self:hand?.recipient||null,self,roster:roster.map(({id,name,avatar})=>({id,name,avatar})),registered,rights,members,code:guest?undefined:family.code,label:roster.find(m=>m.id===self)?.name,finish:!guest||!!member.finish,rev:family.revision,data})
 }
 const schema=[
+ "CREATE TABLE IF NOT EXISTS remiby_profiles(owner TEXT PRIMARY KEY,name TEXT NOT NULL,avatar INTEGER NOT NULL)",
  "CREATE TABLE IF NOT EXISTS remiby_spaces(id TEXT PRIMARY KEY,host TEXT NOT NULL,name TEXT NOT NULL COLLATE NOCASE,created INTEGER NOT NULL,UNIQUE(host,name))",
  "CREATE TABLE IF NOT EXISTS remiby_transfers(owner TEXT PRIMARY KEY,recipient TEXT NOT NULL,expires INTEGER NOT NULL)",
  "CREATE TABLE IF NOT EXISTS families(owner TEXT PRIMARY KEY,code TEXT UNIQUE NOT NULL,revision INTEGER NOT NULL DEFAULT 0,payload TEXT NOT NULL DEFAULT '{\"tasks\":[],\"goods\":[]}')",
