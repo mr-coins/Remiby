@@ -375,22 +375,35 @@ test('Drive restores private entries without replacing local edits or sending me
   assert.throws(() => restoreRows(local, { ...saved, version: 2 }))
 })
 
-test('First Google connection creates hidden backup and subsequent saves reuse it', async()=>{
- const requests=[]
- const db={tasks:[],goods:[{id:crypto.randomUUID(),name:'Milk'}]}
- const ctx={crypto,URLSearchParams,AbortSignal,db,family:false,localStorage:{getItem:()=>null,setItem(){}},setTimeout(){},clearTimeout(){},fetch:async(url,opts)=>{
- requests.push({url,opts})
- return {ok:true,json:async()=>opts.method?{id:'file1'}:{files:[]}}
- }}
- const drive=vm.runInNewContext(read('storage.js')+'\n;({connectDrive,save:()=>saveDrive(driveSession)})',ctx)
- await drive.connectDrive({access_token:'sample',expires_in:3600})
- assert.equal(requests.length,2)
- assert.match(requests[1].opts.body,/"parents":\["appDataFolder"\]/)
- assert.ok(requests.every(r=>r.url.startsWith('https://www.googleapis.com/')))
- db.goods[0].name='Tea'
- await drive.save()
- assert.equal(requests[2].opts.method,'PATCH')
- assert.match(requests[2].url,/files\/file1/)
+test('First Google connection creates hidden backup and subsequent saves reuse it', async () => {
+  const requests = []
+  const db = { tasks: [], goods: [{ id: crypto.randomUUID(), name: 'Milk' }] }
+  const ctx = {
+    crypto,
+    URLSearchParams,
+    AbortSignal,
+    db,
+    family: false,
+    localStorage: { getItem: () => null, setItem() {} },
+    setTimeout() {},
+    clearTimeout() {},
+    fetch: async (url, opts) => {
+      requests.push({ url, opts })
+      return { ok: true, json: async () => (opts.method ? { id: 'file1' } : { files: [] }) }
+    }
+  }
+  const drive = vm.runInNewContext(
+    read('storage.js') + '\n;({connectDrive,save:()=>saveDrive(driveSession)})',
+    ctx
+  )
+  await drive.connectDrive({ access_token: 'sample', expires_in: 3600 })
+  assert.equal(requests.length, 2)
+  assert.match(requests[1].opts.body, /"parents":\["appDataFolder"\]/)
+  assert.ok(requests.every((r) => r.url.startsWith('https://www.googleapis.com/')))
+  db.goods[0].name = 'Tea'
+  await drive.save()
+  assert.equal(requests[2].opts.method, 'PATCH')
+  assert.match(requests[2].url, /files\/file1/)
 })
 
 test('Icons respect product context, language and the action in reminders', () =>
@@ -410,3 +423,34 @@ test('Icons respect product context, language and the action in reminders', () =
     assert.equal(reminderIcon('Call Alex'),'📞')
     assert.equal(reminderIcon('проверить идею'),'🔔')
   `))
+
+test('Four native chimes have finite samples, headroom and silent boundaries', () => {
+  const { chime, tones } = vm.runInNewContext(
+    app.slice(app.indexOf('const tones ='), app.indexOf('function pulse(')) + '\n;({chime,tones})'
+  )
+  const ctx = {
+    sampleRate: 24000,
+    createBuffer: (_, size) => {
+      const signal = new Float32Array(size)
+      return { getChannelData: () => signal }
+    }
+  }
+  const shapes = new Set()
+  for (const key of Object.keys(tones)) {
+    const signal = chime(ctx, key).getChannelData(0)
+    let peak = 0
+    for (const v of signal) peak = Math.max(peak, Math.abs(v))
+    assert.ok(peak > 0.85 && peak < 0.91)
+    assert.equal(signal[0], 0)
+    assert.equal(signal.at(-1), 0)
+    shapes.add(signal[1234])
+  }
+  assert.equal(shapes.size, 4)
+})
+test('Opening a family never sends personal rows to an invitation window', () => {
+  assert.doesNotMatch(read('sharing.js'), /remiby-copy|remiby-ready/)
+})
+
+test('Completion controls use explicit selectors instead of sizing the first button', () => {
+  assert.doesNotMatch(read('style.css'), /\.row button:first-child/)
+})

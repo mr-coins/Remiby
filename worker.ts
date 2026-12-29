@@ -28,6 +28,11 @@ async function POST(req:Request){
  const token=req.headers.get('cookie')?.match(/(?:^|; *)__Host-remiby=([a-f0-9-]+)/)?.[1]||''
  const session=(id:string)=>Response.json({ok:true},{headers:{'Cache-Control':'no-store','Set-Cookie':'__Host-remiby='+id+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age='+(id?31536000:0)}})
  const current=(await db.select().from(S).where(and(eq(S.token,token),gt(S.expires,Date.now()))))[0]?.owner
+ if(b.op==='accountStatus'){
+ const account=current?await env.DB.prepare('SELECT email FROM accounts WHERE owner=?').bind(current).first():null
+ const hasList=!!(account&&await env.DB.prepare('SELECT 1 FROM families WHERE owner=?').bind(current).first())
+ return reply({email:account?.email||'',hasList})
+ }
  if(b.op==='start'){
  if(current)return reply({ok:true})
  const key=uuid()

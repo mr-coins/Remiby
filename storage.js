@@ -149,69 +149,193 @@ function loadGoogle() {
     })
   return driveLoading
 }
-async function setupStorage() {
-  const root = $('.preferences')
-  if (familyOrigin !== location.origin || !root) return
-  const config = await request('storage').catch(() => null)
-  if (!config?.client || !root.isConnected) return
-  const button = document.createElement('button')
-  button.className = 'familyOption'
-  button.innerHTML = scopeGlyph(2) + '<span>' + ru('Аккаунт', 'Account') + '</span>' + chevron
-  root.prepend(button)
-  button.onclick = async () => {
-    const connected = driveSession?.ready && driveSession.expires > Date.now()
-    modal(
-      ru('Аккаунт', 'Account'),
-      '<p>' +
-        ru('Личные записи · Google Диск', 'Personal backup · Google Drive') +
-        '</p>' +
-        actionButton(
-          'connectDrive',
-          connected ? ru('Отключить', 'Disconnect') : ru('Продолжить с Google', 'Continue with Google'),
-          'primary'
-        )
-    )
-    const btn = $('#connectDrive')
-    if (connected) {
-      btn.onclick = () => {
-        driveSession = null
-        clearTimeout(driveTimer)
-        dialog.close()
+function accountHome() {
+  const title = ru('Мой аккаунт', 'My account')
+  const member = family && connected && (invite ? roster.find((m) => m.id === selfId) : hostProfile)
+  const driveOn = driveSession?.ready && driveSession.expires > Date.now()
+  modal(
+    title,
+    '<div class="accountPane">' +
+      (member
+        ? '<button id="accountProfile" class="person selfCard"><span>' +
+          portrait(member.avatar) +
+          '</span><span>' +
+          escapeHTML(member.name || ru('Мой профиль', 'My profile')) +
+          '<small>' +
+          escapeHTML(spaceName) +
+          '</small></span>' +
+          chevron +
+          '</button>'
+        : '') +
+      '<div id="emailAccess"></div><details class="accountInfo"><summary>' +
+      ru('Зачем аккаунт?', 'Why sign in?') +
+      '</summary><p>' +
+      ru(
+        'С почтой вы откроете свои общие списки на другом телефоне. Личные записи остаются на этом устройстве.',
+        'Email gives you access to shared lists on another phone. Personal items stay on this device.'
+      ) +
+      '</p></details><div class="driveInfo"><strong>' +
+      ru('Личная копия', 'Personal backup') +
+      '</strong>' +
+      '<button class="wide" id="connectDrive" disabled>Google Drive</button>' +
+      '<details class="accountInfo"><summary>' +
+      ru('Какие данные доступны?', 'What can Remiby access?') +
+      '</summary><p>' +
+      ru(
+        'После подключения Remiby сможет сохранять и восстанавливать личные записи из своей скрытой папки на Google Диске. Другие файлы ему недоступны.',
+        'Once connected, Remiby can save and restore personal items in its hidden Google Drive folder. Other files are inaccessible.'
+      ) +
+      '</p><p>' +
+      ru(
+        'Общие списки хранятся на сервере. AI обрабатывает отправленный текст или голос.',
+        'Shared lists are stored on the server. AI processes the text or voice you submit.'
+      ) +
+      '</p></details></div></div>'
+  )
+  sheetRoute(settings, accountHome)
+  if (member) $('#accountProfile').onclick = () => editSelf(member, [settings, accountHome])
+  const area = $('#emailAccess')
+  const showAccess = (email = '') => {
+    if (!area.isConnected) return
+    area.innerHTML = email
+      ? '<p>' + escapeHTML(email) + '</p>' + actionButton('signOut', ru('Выйти', 'Sign out'))
+      : actionButton('signUp', ru('Зарегистрироваться', 'Sign up'), 'primary') +
+        actionButton('signIn', ru('Войти', 'Sign in'), 'plain')
+    if (email)
+      $('#signOut').onclick = async () => {
+        if (dirty) return toast(ru('Идёт сохранение', 'Saving changes'))
+        try {
+          await request('logout')
+          localStorage.removeItem('remiby.home')
+          localStorage.removeItem('remiby.shared')
+          sessionStorage.removeItem('remiby.space')
+          location.replace('/?personal')
+        } catch {
+          toast(ru('Нет связи', 'Offline'))
+        }
       }
+    else {
+      $('#signUp').onclick = () => emailForm(true)
+      $('#signIn').onclick = () => emailForm(false)
+    }
+  }
+  if (familyOrigin !== location.origin) {
+    area.innerHTML = actionButton('hostAccount', ru('Аккаунт Remiby', 'Remiby account'), 'primary')
+    $('#hostAccount').onclick = () => location.assign(familyOrigin + '/account')
+    $('#connectDrive').textContent = ru('Google Диск · недоступно', 'Drive · unavailable')
+    return
+  }
+  request('accountStatus')
+    .then((s) => showAccess(s.email))
+    .catch(() => {
+      area.textContent = ru('Нет связи', 'Offline')
+    })
+  setupStorage(driveOn)
+}
+function emailForm(create) {
+  const title = create ? ru('Регистрация', 'Sign up') : ru('Войти', 'Sign in')
+  modal(
+    title,
+    '<form class="accountPane" id="emailForm"><label>' +
+      ru('Почта', 'Email') +
+      '<input type="email" required name="email" autocomplete="email" maxlength="254"></label><label>' +
+      ru('Пароль', 'Password') +
+      '<input type="password" required name="password" minlength="12" autocomplete="' +
+      (create ? 'new-password' : 'current-password') +
+      '" placeholder="' +
+      ru('От 12 символов', '12+ characters') +
+      '"></label>' +
+      (create
+        ? '<small>' +
+          ru('Восстановление пароля пока недоступно.', 'Password recovery is not available yet.') +
+          '</small>'
+        : '') +
+      '<small role="alert"></small><button class="wide primary">' +
+      (create ? ru('Создать аккаунт', 'Create account') : title) +
+      '</button></form>'
+  )
+  sheetRoute(settings, accountHome, () => emailForm(create))
+  const form = $('#emailForm')
+  form.onsubmit = async (e) => {
+    e.preventDefault()
+    const button = form.querySelector('button'),
+      hint = form.querySelector('[role=alert]')
+    if (dirty) {
+      hint.textContent = ru('Идёт сохранение', 'Saving changes')
       return
     }
-    btn.disabled = true
-    const retry = () => {
-      driveSession = null
-      btn.disabled = false
-      btn.textContent = ru('Повторить', 'Try again')
-    }
+    button.disabled = true
     try {
-      await loadGoogle()
-      const client = google.accounts.oauth2.initTokenClient({
-        client_id: config.client,
-        scope: driveScope,
-        include_granted_scopes: false,
-        error_callback: retry,
-        callback: async (token) => {
-          if (!btn.isConnected || !dialog.open) return
-          if (!token.access_token) return retry()
-          try {
-            await connectDrive(token)
-            if (btn.isConnected) dialog.close()
-            toast(ru('Копия сохранена', 'Backup saved'))
-          } catch {
-            retry()
-          }
-        }
-      })
-      btn.disabled = false
-      btn.onclick = () => {
-        btn.disabled = true
-        client.requestAccessToken()
+      const out = await request(create ? 'register' : 'login', Object.fromEntries(new FormData(form)))
+      if (!out.ok) throw Error()
+      const state = await request('accountStatus')
+      if (state.hasList && !invite) location.replace('/family?account#manage')
+      else {
+        registered = true
+        history.back()
       }
-    } catch {
-      btn.textContent = ru('Нет подключения', 'Offline')
+    } catch (e) {
+      button.disabled = false
+      hint.textContent =
+        e.message === '409'
+          ? ru('Почта уже занята', 'Email already in use')
+          : e.message === '429'
+            ? ru('Повторите через 10 минут', 'Try in 10 minutes')
+            : ru('Проверьте почту и пароль', 'Check email and password')
     }
+  }
+}
+async function setupStorage(connected) {
+  const btn = $('#connectDrive')
+  const config = await request('storage').catch(() => null)
+  if (!btn.isConnected) return
+  if (!config?.client) {
+    btn.textContent = ru('Google Диск · недоступно', 'Drive · unavailable')
+    return
+  }
+  btn.textContent = connected
+    ? ru('Отключить', 'Disconnect')
+    : ru('Продолжить с Google', 'Continue with Google')
+  btn.disabled = false
+  if (connected) {
+    btn.onclick = () => {
+      driveSession = null
+      clearTimeout(driveTimer)
+      dialog.close()
+    }
+    return
+  }
+  btn.disabled = true
+  const retry = () => {
+    driveSession = null
+    btn.disabled = false
+    btn.textContent = ru('Повторить', 'Try again')
+  }
+  try {
+    await loadGoogle()
+    const client = google.accounts.oauth2.initTokenClient({
+      client_id: config.client,
+      scope: driveScope,
+      include_granted_scopes: false,
+      error_callback: retry,
+      callback: async (token) => {
+        if (!btn.isConnected || !dialog.open) return
+        if (!token.access_token) return retry()
+        try {
+          await connectDrive(token)
+          if (btn.isConnected) dialog.close()
+          toast(ru('Копия сохранена', 'Backup saved'))
+        } catch {
+          retry()
+        }
+      }
+    })
+    btn.disabled = false
+    btn.onclick = () => {
+      btn.disabled = true
+      client.requestAccessToken()
+    }
+  } catch {
+    btn.textContent = ru('Нет подключения', 'Offline')
   }
 }

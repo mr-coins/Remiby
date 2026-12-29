@@ -15,8 +15,7 @@ let registered = false,
   canFinish = false,
   link = '',
   label = '',
-  started = false,
-  importing = false
+  started = false
 let invite = null,
   code = null,
   rev = -1,
@@ -33,7 +32,7 @@ if (family) {
     if (fragment === 'manage' || fragment === 'import' || location.search.includes('accepted')) sessionStorage.removeItem('remiby.space')
     space = sessionStorage.getItem('remiby.space') || ''
     pendingInvite = fragment === 'manage' || location.search.includes('switch=')
-    importing = fragment === 'import'
+    if (fragment === 'import') pendingInvite = 'created'
     sessionStorage.removeItem(inviteKey)
     history.replaceState(null, '', '/family')
   } else if (fragment.startsWith('share=')) {
@@ -107,6 +106,8 @@ async function sync(rotate = false) {
       }
       if (res.data && dialog.open && !$('#share')) return
       spaceName = res.spaceName || ru('Семья','Family')
+      const tone = [...(res.spaceName || '')].reduce((n,c)=>(n*31+c.codePointAt(0))%5,0)
+      document.body.dataset.listTone = res.spaceName ? String(tone+1) : '0'
       access = res.rights
       document.body.dataset.scope = access.scope
       if (
@@ -123,10 +124,7 @@ async function sync(rotate = false) {
       roster = res.roster || []
       if (!filterKey) {
         filterKey = 'remiby.filters.' + (invite ? '' : space) + selfId
-        try {
-          const prefs = JSON.parse(localStorage.getItem(filterKey) || '{}')
-          for (const k of sections) setSection(k, prefs[k])
-        } catch {}
+        resetListMode()
         render()
       }
       $('.visibility').hidden = false
@@ -160,14 +158,6 @@ async function sync(rotate = false) {
     }
     connected = true
     localStorage.setItem('remiby.home', invite ? 'guest' : 'owner')
-    if (importing) {
-      if (window.opener) window.opener.postMessage('remiby-ready', transferOrigin)
-      else {
-        importing = false
-        setStatus(ru('Перенос не удался. Вернитесь в личный список.', 'Transfer failed. Return to personal list.'))
-        return
-      }
-    }
     if (pendingInvite && !dirty) {
       const fresh = pendingInvite === 'created'
       pendingInvite = false
@@ -230,7 +220,8 @@ function startFamily() {
   )
   $('#resetScope').onclick = () => {
     searchOpen(false)
-    filterMode(false)
+    resetListMode()
+    render()
     location.hash = ''
     window.scrollTo(0, 0)
   }
@@ -301,65 +292,8 @@ if (
   else if (home === 'owner' || localStorage.getItem('remiby.shared') === 'yes')
     location.replace('https://remiby.stenya61.workers.dev/family#own')
 }
-const transferOrigin = document.referrer.startsWith('https://mr-coins.github.io/')
-  ? 'https://mr-coins.github.io'
-  : location.origin
 const familyOrigin =
   location.hostname === 'mr-coins.github.io' ? 'https://remiby.stenya61.workers.dev' : location.origin
-let transfer, deliverLink
-window.addEventListener('message', e => {
-  if (
-    family &&
-    window.opener &&
-    e.source === window.opener &&
-    e.origin === transferOrigin &&
-    e.data === 'copied' &&
-    $('#copied')
-  ) {
-    $('#copied').textContent = ru('Ссылка скопирована', 'Link copied')
-    return
-  }
-  if (!family && transfer && e.source === transfer && e.origin === familyOrigin && e.data === 'remiby-ready') {
-    transfer.postMessage({ type: 'remiby-copy', ...copyData(), lang: db.lang }, familyOrigin)
-  } else if (
-    !family &&
-    transfer &&
-    e.source === transfer &&
-    e.origin === familyOrigin &&
-    e.data?.type === 'created'
-  ) {
-    if (typeof e.data.url === 'string' && e.data.url.startsWith(familyOrigin + '/family#share='))
-      deliverLink?.(e.data.url)
-    localStorage.setItem('remiby.shared', 'yes')
-    setTimeout(() => {
-      if (transfer === e.source) transfer = null
-    }, 1200)
-    if ($('#createFamily')) personalFamily()
-  } else if (
-    importing &&
-    family &&
-    connected &&
-    !invite &&
-    window.opener &&
-    e.source === window.opener &&
-    e.origin === transferOrigin &&
-    e.data?.type === 'remiby-copy'
-  ) {
-    importing = false
-    for (const k of ['tasks', 'goods'])
-      for (const x of e.data[k]) if (!db[k].some(r => r.id === x.id)) db[k].push(x)
-    if (e.data.lang) {
-      db.lang = e.data.lang
-      en = db.lang === 'en'
-    }
-    pendingInvite = 'created'
-    commit()
-    if (!dirty) {
-      pendingInvite = false
-      familyMenu(true)
-    }
-  }
-})
 const faces = [
   '👤',
   '👧',
@@ -585,54 +519,13 @@ const actionButton = (id, title, cls = '') =>
 
 function personalFamily() {
   const known = localStorage.getItem('remiby.shared') === 'yes'
-  modal(
-    ru('Семья и общий доступ', 'Family & sharing'),
-    '<div class="setup"><div class="groupIcon">' +
-      familyIcon +
-      '</div><p>' +
-      ru('В общий список попадут и выполненные записи.', 'Completed items will also be shared.') +
-      '</p></div>' +
-      (known ? actionButton('manage', ru('Участники и ссылка', 'Members and link'), 'primary') : '') +
-      actionButton(
-        'createFamily',
-        known
-          ? ru('Перенести записи', 'Import new personal items')
-          : ru('Создать общий список', 'Create shared list'),
-        known ? '' : 'primary'
-      ) +
-      (!known ? actionButton('manage', ru('Открыть список', 'Open existing list')) : '') +
-      '<small id="creationStatus"></small>'
-  )
-  sheetRoute(settings, personalFamily)
-  $('#manage').onclick = () => (location.href = familyOrigin + '/family#manage')
-  $('#createFamily').onclick = () => {
-    if (transfer && !transfer.closed) {
-      $('#creationStatus').textContent = ru('Уже открыто в другой вкладке', 'Already open in another tab')
-      return
-    }
-    if (window.ClipboardItem && navigator.clipboard?.write) {
-      try {
-        const ready = new Promise((resolve, reject) => {
-          const timer = setTimeout(reject, 25000)
-          deliverLink = url => {
-            clearTimeout(timer)
-            resolve(new Blob([url], { type: 'text/plain' }))
-          }
-        })
-        navigator.clipboard
-          .write([new ClipboardItem({ 'text/plain': ready })])
-          .then(() => transfer?.postMessage('copied', familyOrigin))
-          .catch(() => {})
-      } catch {}
-    }
-    transfer = window.open(familyOrigin + '/family#import', '_blank')
-    $('#creationStatus').textContent = transfer
-      ? ru('Создаём общий список…', 'Preparing your list…')
-      : ru('Разрешите открыть вкладку для создания списка.', 'Allow a new tab to create the list.')
-  }
+  modal(ru('Семья и общий доступ','Family & sharing'),
+    '<div class="setup"><div class="groupIcon">' + familyIcon + '</div><p>' +
+    ru('Личные записи останутся у вас.', 'Personal items stay private.') + '</p></div>' +
+    actionButton('manage',known ? ru('Открыть список','Open list') : ru('Создать общий список','Create shared list'),'primary'))
+  sheetRoute(settings,personalFamily)
+  $('#manage').onclick=()=>location.assign(familyOrigin + '/family' + (known ? '#manage' : '#import'))
 }
-const familyIcon =
-  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M16 5a3.5 3.5 0 0 1 0 7m2 2q4 1 4 6"/></svg>'
 async function updateGroup(op, details) {
   content.inert = true
   try {
@@ -851,7 +744,7 @@ function familyMenu(fresh = false) {
   $('#share').onclick = copy
   if (fresh === true) {
     copy()
-    window.opener?.postMessage({ type: 'created', url }, transferOrigin)
+    localStorage.setItem('remiby.shared', 'yes')
   }
   $('#rotate').onclick = () => {
     if (

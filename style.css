@@ -34,7 +34,7 @@ form input { flex:1; background:none; padding:9px }
 h3 { font-size:13px; color:var(--dim); font-weight:600; margin:20px 0 10px }
 .row { gap:0; border-bottom:1px solid var(--line); padding:6px 0 }
 .row button { background:none; text-align:left; padding:8px 5px; font-weight:500 }
-.row button:first-child { display:grid; place-items:center; width:42px; flex:none; margin-left:-7px }
+.row button[data-check] { display:grid; place-items:center; width:42px; flex:none; margin-left:-7px }
 .circle { display:block; border:2px solid #bcc2ce; width:23px; height:23px; border-radius:50% }
 .item { flex:1; overflow-wrap:anywhere; white-space:pre-wrap }
 .item small { font-variant-numeric:tabular-nums }
@@ -784,3 +784,60 @@ dialog #sheetBack:active { background:var(--accent-bg) }
 .columns .row .assigned:after { display:none }
 .columns .row .assigned svg.portrait { outline:1.5px solid var(--accent); outline-offset:1px; border-radius:50% }
 .columns .row .forMe { font-size:11px; font-weight:600; color:var(--accent) }
+
+/* The top line names the reminder. The second line holds its controls and time. */
+#reminders .taskRow {
+  display:grid; grid-template-columns:31px 28px minmax(0,1fr) auto;
+  grid-template-rows:auto auto; column-gap:0; align-items:center;
+  padding:6px 0 2px; min-height:0;
+}
+#reminders .taskTitle {
+  grid-area:1/1/2/4; width:100%; display:block; padding:4px 3px 0; text-align:left; min-height:25px;
+  color:var(--ink); font-size:16px; font-weight:520; line-height:1.33;
+  letter-spacing:-.23px; white-space:pre-wrap; overflow-wrap:anywhere; border-radius:6px
+}
+#reminders .taskRow [data-check] { grid-area:2/1; min-height:42px; width:40px; margin-left:-7px; display:grid; place-items:center }
+#reminders .taskRow .food { grid-area:2/2; width:24px; min-width:24px; margin:0; line-height:1 }
+#reminders .taskRow .item.taskMeta { grid-area:2/3; padding:2px 0 2px 4px; min-height:42px; text-align:left; overflow-wrap:anywhere }
+#reminders .taskMeta small { margin:0; line-height:1.38 }
+#reminders .taskMeta .when svg { vertical-align:-3px; margin-right:4px }
+#reminders .taskActions { grid-area:1/4/3/5; display:flex; align-items:center; padding-left:4px }
+#reminders details .taskTitle { text-decoration:line-through; color:var(--dim) }
+#reminders .taskTitle:disabled,#reminders .taskMeta:disabled { opacity:1 }
+body { --group-ink:#7862c7 }
+body[data-list-tone="1"] { --group-ink:#148967 }
+body[data-list-tone="2"] { --group-ink:#367bc3 }
+body[data-list-tone="3"] { --group-ink:#b46430 }
+body[data-list-tone="4"] { --group-ink:#af5082 }
+body[data-list-tone="5"] { --group-ink:#258797 }
+.columns .row.shared { position:relative; isolation:isolate }
+.columns .row.shared:before {
+  content:""; position:absolute; inset:2px -7px; border-radius:12px;
+  background:color-mix(in srgb,var(--group-ink) 4%,transparent); pointer-events:none; z-index:-1
+}
+.columns .row.incoming:before {
+  background:color-mix(in srgb,var(--group-ink) 10%,transparent);
+  box-shadow:inset 3px 0 color-mix(in srgb,var(--group-ink) 62%,transparent)
+}
+[data-night] .columns .row.incoming:before { background:color-mix(in srgb,var(--group-ink) 22%,transparent) }
+#everyone[aria-pressed=true] svg { color:var(--group-ink) }
+.dialogAction:has(.destination) { display:flex; gap:9px; align-items:center }
+.dialogAction:has(.destination) #save { width:auto; flex:1 }
+.dialogAction .destination { display:flex; flex:0 1 auto; gap:6px; max-width:42%; align-items:center; min-height:49px; font-size:14px; padding:0 12px; color:var(--group-ink); background:color-mix(in srgb,var(--group-ink) 10%,var(--surface)); box-shadow:none }
+.dialogAction .destination span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.dialogAction .destination svg,.accountLinks svg { flex:none; width:19px; height:19px }
+.dialogAction .destination[aria-pressed=true] { color:var(--ink); background:var(--soft); box-shadow:none }
+.accountLinks { border-radius:18px; background:var(--soft); padding-inline:13px }
+#content .accountLinks button.familyOption { padding:14px 0; color:var(--ink); border:0; background:none; box-shadow:none; border-radius:0 }
+#content .accountLinks button+button { border-top:1px solid var(--line) }
+.accountLinks button span { flex:1 }
+.accountLinks svg:first-child { color:var(--accent) }
+.accountLinks svg:last-child { color:var(--dim) }
+.accountPane,.driveInfo { display:grid; gap:9px; overflow-wrap:anywhere }
+.driveInfo { padding-top:16px; border-top:1px solid var(--line) }
+.accountPane .wide,.accountPane .selfCard { margin:0 }
+.accountPane input { display:block; width:100%; min-height:48px; margin:6px 0 }
+.accountInfo summary { font-size:14px; color:var(--dim); padding:12px 0 }
+.accountInfo p { font-size:14px; line-height:1.45; color:var(--dim); margin:0 0 12px }
+#connectDrive:disabled { opacity:1; color:var(--dim) }
+#previewTone { color:var(--accent); background:var(--accent-bg) }

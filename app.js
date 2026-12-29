@@ -64,6 +64,7 @@ dialog.addEventListener('close', () => {
   if (history.state?.sheetId === sheetId) history.go(-depth)
 })
 function modal(title, html) {
+  $('#previewTone')?.dispatchEvent(new Event('stop-preview'))
   $('#sheetBack')?.remove()
   dialog.querySelector('.dialogAction')?.remove()
   $('.heading .tools')?.remove()
@@ -451,10 +452,10 @@ function setSection(k, n) {
   assignedMode.delete(k)
   if (n === 1) assignedMode.add(k)
   if (n === 2) localMode.add(k)
-  if (filterKey)
-    try {
-      localStorage.setItem(filterKey, JSON.stringify(Object.fromEntries(sections.map(key => [key, modeOf(key)]))))
-    } catch {}
+}
+function resetListMode() {
+  const mode = localStorage.getItem('remiby.startPrivate') === 'yes' ? 2 : 0
+  for (const key of sections) setSection(key, mode)
 }
 function markFilter() {
   if (!family || !$('#mine')) return
@@ -808,14 +809,20 @@ function renderRow(r, shop, guest, priv, source) {
   const action =
     guest && (!access.edit || (r.done && !canFinish)) ? '' : r.done ? replay : fire(r.priority, r.id, r.name)
   return (
-    '<div class="row" data-id="' +
+    '<div class="row' + (shop ? '' : ' taskRow') +
+    (family && !priv ? (r.author && r.author !== selfId ? ' shared incoming' : ' shared') : '') +
+    '" data-id="' +
     escapeHTML(r.id) +
     '">' +
+    (shop ? '' : '<button class="taskTitle" ' + (locked ? 'disabled' : '') + '>' + highlightMatches(r.name) + '</button>') +
     check +
     '<span class="food" aria-hidden="true">' + (shop ? food(r.name) : reminderIcon(r.name)) + '</span>' +
-    item +
+    (shop ? item : '<button class="item taskMeta" ' + (locked ? 'disabled' : '') + '>' +
+      (renderMeta(r, false, source) || '<small>' + ru('Без даты','No date') + '</small>') + '</button>') +
+    (shop ? '' : '<div class="taskActions">') +
     (priv ? '' : peopleButtons(r, shop)) +
     action +
+    (shop ? '' : '</div>') +
     '</div>'
   )
 }
@@ -1138,7 +1145,7 @@ function headerTools(r, shop, onRepeat, again, priv = false) {
     b.onclick = again
     $('#save').before(b)
   }
-  if (family && !priv && !invite && eligible(shop).length) {
+  if (family && (!priv || !r) && !invite && eligible(shop).length) {
     const field = $(shop ? '#rename' : '#task')
     const control = document.createElement('div')
     control.className = 'assignField'
@@ -1213,6 +1220,25 @@ function sky(n) {
     '</svg>'
   )
 }
+function destinationPicker(kind, priv, change) {
+  if (!family || !allowedKind(kind)) return
+  const choose=document.createElement('button')
+  choose.className='destination'
+  const update=()=>{
+    choose.innerHTML=scopeGlyph(priv ? 2 : 0)+'<span>'+escapeHTML(priv ? ru('Моё','Mine') : spaceName || ru('Общее','Shared'))+'</span>'
+    choose.setAttribute('aria-label',ru('Список','List')+' · '+choose.textContent)
+    choose.setAttribute('aria-pressed',String(priv))
+    const assignment=$('.assignField')
+    if(assignment)assignment.hidden=priv
+  }
+  choose.onclick=()=>{
+    priv=!priv
+    change(priv)
+    update()
+  }
+  update()
+  $('.dialogAction').prepend(choose)
+}
 function pinAction() {
   // Keep actions outside the scrolling body so no date cell is obscured.
   const save = $('#save')
@@ -1222,8 +1248,8 @@ function pinAction() {
   content.after(footer)
 }
 function buyModal(r) {
-  const priv = !r && family && localMode.has('good')
-  const target = priv ? personal : db
+  let priv = !r && family && (localMode.has('good') || !allowedKind('good'))
+  let target = priv ? personal : db
   goodLevel = r?.priority || 0
   modal(
     ru('Купить', 'Buy'),
@@ -1247,6 +1273,7 @@ function buyModal(r) {
   let group = -1,
     fromTile = false
   const basket = new Map()
+  const suggestions = () => {
   const old = frequencies(target).filter(g => !g.active)
   const picks = [
     'Хлеб',
@@ -1262,7 +1289,7 @@ function buyModal(r) {
     'Яблоки',
     'Огурцы'
   ]
-  const options = [
+  return [
     ...old.slice(0, 6),
     ...picks
       .map(n => productIndex.get(norm(n)))
@@ -1271,12 +1298,20 @@ function buyModal(r) {
     ...old,
     ...foods.map(f => ({ name: f[en ? 2 : 1] }))
   ]
+  }
+  let options=suggestions()
   attachMic(field, text => {
     field.value = productName(text)
     field.oninput()
   })
   const cycle = headerTools(r, true, () => {}, null, priv)
   pinAction()
+  if (!r) destinationPicker('good', priv, next=>{
+    priv=next
+    target=priv?personal:db
+    options=suggestions()
+    fill()
+  })
   const active = () => new Set(target.goods.filter(g => !g.done && g !== r).map(g => norm(g.name)))
   const items = () => {
     if (r) return [quantityOf(productName(field.value))]
@@ -1418,6 +1453,7 @@ function buyModal(r) {
       $('#warning').textContent = ru('Уже в списке', 'Already listed')
       return
     }
+    if(family)setSection('good',priv?2:0)
     const changes = pending.map((g, i) => putGood(target, g, repeat, who, goodLevel, Date.now() - i))
     dialog.close()
     commit()
@@ -1503,7 +1539,8 @@ function attachMic(field, receive) {
   )
 }
 function edit(r, priv = false) {
-  const target = priv ? personal : db
+  if(!r && family && !allowedKind('reminder'))priv=true
+  let target = priv ? personal : db
   const presets = [
     [ru('Через 5 мин', 'In 5 min'), later(5)],
     [ru('Через 30 мин', 'In 30 min'), later(30)],
@@ -1844,10 +1881,17 @@ function edit(r, priv = false) {
   }
   draw()
   pinAction()
-  if (!r) {
+  if (!r) destinationPicker('reminder', priv, next=>{
+    priv=next
+    target=priv?personal:db
+    recentTasks()
+  })
+  function recentTasks(){
+    $('#recentTasks')?.remove()
     const recent = [...new Set([...target.tasks].reverse().map(x => x.name))].slice(0, 5)
     if (recent.length) {
       const group = document.createElement('div')
+      group.id='recentTasks'
       group.innerHTML =
         '<h3>' +
         ru('Недавние', 'Recent') +
@@ -1864,6 +1908,7 @@ function edit(r, priv = false) {
       content.append(group)
     }
   }
+  if(!r)recentTasks()
   if (r?.id) {
     if (!priv && invite && !access.remove) $('#erase').hidden = true
     $('#erase').onclick = () => remove(r, 'tasks', target)
@@ -1902,6 +1947,7 @@ function edit(r, priv = false) {
     }
     localStorage.removeItem('alarm:' + entry.id)
     if (!target.tasks.includes(entry)) target.tasks.push(entry)
+    if(family && !r)setSection('reminder',priv?2:0)
     dialog.close()
     commit()
     toast(entry.todo ? ru('Сохранено', 'Saved') : when(entry))
@@ -1944,7 +1990,33 @@ function stopAlarm() {
   queue = []
 }
 alarm.oncancel = stopAlarm
+// Original alert timbres. Short attack and a smooth tail keep each cycle click-free.
+const tones = {
+  dew: [[0,560,1.1],[.34,700,1.2],[.86,840,1.65]],
+  wood: [[0,430,.46],[.23,645,.58],[.76,540,.74],[1.18,645,.75]],
+  dawn: [[0,392,1.6],[.42,588,1.7],[1.08,784,1.8]],
+  glass: [[0,720,1.25],[.25,900,1.05],[1.09,720,1.35]]
+}
+function chime(ctx,key){
+  const rate=ctx.sampleRate, buffer=ctx.createBuffer(1,Math.round(4*rate),rate), samples=buffer.getChannelData(0)
+  const wood=key==='wood', glass=key==='glass', soft=key==='dawn'
+  const attack = soft ? .07 : wood ? .009 : .022
+  for(const [start,hz,len] of tones[key]){
+    for(let i=0;i<len*rate;i++){
+      const t=i/rate,phase=2*Math.PI*hz*t
+      const envelope=Math.sin(Math.min(1,t/attack)*Math.PI/2)**2 * Math.exp(-(wood?5:3)*t/len) *
+        Math.min(1,(len-t)/.16)**2
+      const partials=(wood ? .32 : glass ? .25 : .12)*Math.sin(phase*(glass?2.71:wood?2.4:2)) * Math.exp(-6*t)
+      samples[Math.round(start*rate)+i]+=envelope*(Math.sin(phase)+partials+(soft ? .2 : 0)*Math.sin(phase*1.5))
+    }
+  }
+  let peak=.01
+  for(const sample of samples)peak=Math.max(peak,Math.abs(sample))
+  for(let i=0;i<samples.length;i++)samples[i]*=.89/peak
+  return buffer
+}
 function pulse(ctx) {
+  if(Object.hasOwn(tones,db.sound))return chime(ctx,db.sound)
   const rate = ctx.sampleRate,
     b = ctx.createBuffer(1, Math.round(3.6 * rate), rate),
     x = b.getChannelData(0)
@@ -2213,13 +2285,18 @@ function settings() {
   modal(
     ru('Настройки', 'Settings'),
     '<div class="preferences">' +
+      '<div class="accountLinks"><button class="familyOption" id="accountHome">' +
+      scopeGlyph(2) + '<span>' + ru('Мой аккаунт','My account') + '</span>' + chevron + '</button>' +
       '<button class="familyOption" id="familyOption">' +
       scopeGlyph(0) +
       '<span>' +
       (invite && offer
         ? ru('Принять владение', 'Accept ownership')
         : ru('Семья и общий доступ', 'Family & sharing')) +
-      '</span><i>›</i></button>' +
+      '</span>' + chevron + '</button></div>' +
+      (family ? '<div class="prefGroup"><label>' + ru('При запуске','On startup') +
+        '<select id="startScope"><option value="shared">' + ru('Общее','Shared') +
+        '</option><option value="private">' + ru('Только личное','Private only') + '</option></select></label></div>' : '') +
       '<div class="prefGroup"><label><input type="checkbox" role="switch" id="alerts">' +
       ru('Напоминания', 'Reminders') +
       '</label>' +
@@ -2231,11 +2308,13 @@ function settings() {
       '<span id="soundName"></span></summary>' +
       '<label>' +
       ru('Звук', 'Sound') +
-      '<select id="sound"><option value="system">Remiby</option><option value="soft">' +
+      '<select id="sound"><option value="system">Remiby</option>' +
+      Object.keys(tones).map((key,i)=>'<option value="'+key+'">'+ru(['Роса','Дерево','Рассвет','Хрусталь'][i],['Dew','Wood','Dawn','Crystal'][i])+'</option>').join('') +
+      '<option value="soft">' +
       ru('Мягкий', 'Soft') +
       '</option><option value="silent">' +
       ru('Без звука', 'Silent') +
-      '</option></select></label>' +
+      '</option></select></label><button class="wide" id="previewTone"></button>' +
       '<label>' +
       ru('Длительность', 'Duration') +
       '<select id="duration"><option value="short">' +
@@ -2264,21 +2343,15 @@ function settings() {
       '</small></details></div></div>'
   )
   sheetRoute(settings)
-  if (family && connected && !invite) {
-    $('#install').insertAdjacentHTML(
-      'afterend',
-      registered
-        ? actionButton('logout', ru('Выйти', 'Sign out'))
-        : actionButton('account', ru('Аккаунт семьи', 'Family account'))
-    )
-    if ($('#logout'))
-      $('#logout').onclick = async () => {
-        await request('logout')
-        localStorage.removeItem('remiby.home')
-        localStorage.removeItem('remiby.shared')
-        location.replace('/account')
-      }
-    if ($('#account')) $('#account').onclick = () => (location.href = '/account')
+  $('#accountHome').onclick = accountHome
+  if (family) {
+    const start = $('#startScope')
+    start.value = localStorage.getItem('remiby.startPrivate') === 'yes' ? 'private' : 'shared'
+    start.onchange = () => {
+      localStorage.setItem('remiby.startPrivate', start.value === 'private' ? 'yes' : 'no')
+      resetListMode()
+      render()
+    }
   }
   $('#nightMode').checked = document.documentElement.hasAttribute('data-night')
   $('#nightMode').onchange = e => {
@@ -2301,12 +2374,42 @@ function settings() {
   }
   $('#sound').value = db.sound || 'system'
   soundName()
+  const previewButton=$('#previewTone')
+  let preview
+  function endPreview(){
+    if(preview){
+      preview.onended=null
+      preview.stop()
+      preview.disconnect()
+      preview=null
+    }
+    previewButton.textContent=ru('Прослушать','Preview')
+    previewButton.hidden=db.sound==='silent'
+  }
+  endPreview()
+  previewButton.addEventListener('stop-preview',endPreview)
+  dialog.addEventListener('close',endPreview,{once:true})
+  previewButton.onclick=async()=>{
+    if(preview)return endPreview()
+    if(queue.length||!window.AudioContext)return
+    audio??=new AudioContext()
+    try{
+      await audio.resume()
+      if(!dialog.open || !previewButton.isConnected || preview || queue.length)return
+      preview=audio.createBufferSource()
+      preview.buffer=pulse(audio)
+      preview.connect(audio.destination)
+      preview.onended=endPreview
+      preview.start()
+      previewButton.textContent=ru('Остановить','Stop')
+    }catch{endPreview()}
+  }
   $('#sound').onchange = e => {
     db.sound = e.target.value
+    endPreview()
     soundName()
     commit()
   }
-  setupStorage()
   $('#familyOption').onclick = () => (family && !invite && connected ? spaceMenu() : family ? familyMenu() : personalFamily())
   $('#alerts').checked = !db.muted
   $('#alerts').onchange = e => {
@@ -2321,6 +2424,7 @@ function settings() {
     $('#status').textContent = ru('Проверьте разрешения браузера.', 'Check site permissions or install the app.')
   }
   $('#test').onclick = async () => {
+    endPreview()
     if (window.Notification?.permission === 'default')
       try { await Notification.requestPermission() } catch {}
     if (queue.length || !dialog.open) return
