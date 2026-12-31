@@ -43,3 +43,18 @@ const releaseWorker = worker.replace("['app']", "['" + script + "']").replace('s
 write('sw.js', minify(releaseWorker, 'js'))
 for (const file of ['192.png', '512.png', 'app.webmanifest', 'account-form.html'])
   copyFileSync(file, 'dist/' + file)
+
+// Reuse the app's actual views, without access to a visitor's storage, network or permissions.
+const demo = read('showcase.js')
+const isolated = `(function(){${demo.slice(0,demo.indexOf('function displayExample'))}
+;(function(localStorage,sessionStorage,history,navigator,setInterval){
+${bundle}
+;(${demo.slice(demo.indexOf('function displayExample'))})()
+})(memory,memory,{pushState(){},replaceState(){},back(){},go(){}},{onLine:false},()=>0)
+})()`
+write('example-'+version+'.js', minify(isolated,'js'))
+write('example.html',page
+  .replace(/<script>[\s\S]*?<\/script>/,'')
+  .replace('<link rel="manifest" href="app.webmanifest">','<meta name="robots" content="noindex"><meta http-equiv="Content-Security-Policy" content="connect-src \'none\';worker-src \'none\';form-action \'none\'">')
+  .replace(script+'.js','example-'+version+'.js'))
+for (const file of ['welcome.html','remiby.png']) copyFileSync(file,'dist/'+file)

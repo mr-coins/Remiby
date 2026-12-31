@@ -58,7 +58,10 @@ self.onnotificationclick = e => {
   e.waitUntil(
     (async () => {
       const windows = await self.clients.matchAll({ type: 'window' })
-      const client = windows.find(w => w.url.startsWith(root))
+      const client = windows.find(w => {
+        const path = new URL(w.url).pathname
+        return ['./', 'index.html', 'family', 'family/', 'family.html'].some(page => new URL(page, root).pathname === path)
+      })
       if (client) {
         await client.focus()
         client.postMessage({ type: 'open-reminder', id: e.notification.tag })
