@@ -30,6 +30,7 @@ let changingHome=false
 const family = ['/family', '/family.html', '/family/'].includes(location.pathname)
 let space = family ? sessionStorage.getItem('remiby.space') || '' : ''
 let spaceName = '', hostProfile = { name:'', avatar:0 }
+const launchList = ['#tasks', '#goods'].includes(location.hash) ? location.hash : ''
 if (family) {
   const fragment = location.hash.slice(1)
   if (fragment === 'own' || fragment === 'import' || fragment === 'manage') {
@@ -38,7 +39,8 @@ if (family) {
     pendingInvite = fragment === 'manage' || location.search.includes('switch=')
     if (fragment === 'import') pendingInvite = 'created'
     sessionStorage.removeItem(inviteKey)
-    history.replaceState(null, '', '/family')
+    const requested = new URLSearchParams(location.search).get('list')
+    history.replaceState(null, '', '/family' + (fragment === 'own' && ['tasks','goods'].includes(requested) ? '#' + requested : ''))
   } else if (fragment.startsWith('share=')) {
     link = longKey(fragment.slice(6))
     history.replaceState(null, '', '/family')
@@ -316,9 +318,9 @@ if (
   navigator.onLine
 ) {
   const home = localStorage.getItem('remiby.home')
-  if (home === 'guest' && sessionStorage.getItem(inviteKey)) {changingHome=true;location.replace('/family')}
+  if (home === 'guest' && sessionStorage.getItem(inviteKey)) {changingHome=true;location.replace('/family'+launchList)}
   else if (home === 'owner' || localStorage.getItem('remiby.shared') === 'yes')
-    {changingHome=true;location.replace('https://remiby.stenya61.workers.dev/family#own')}
+    {changingHome=true;location.replace('https://remiby.stenya61.workers.dev/family'+(launchList?'?list='+launchList.slice(1):'')+'#own')}
 }
 const familyOrigin =
   location.hostname === 'mr-coins.github.io' ? 'https://remiby.stenya61.workers.dev' : location.origin

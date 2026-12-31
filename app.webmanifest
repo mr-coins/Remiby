@@ -18,5 +18,21 @@
       "sizes": "512x512",
       "type": "image/png"
     }
+  ],
+  "id": "./",
+  "description": "Напоминания, покупки и голосовое планирование для себя и семьи.",
+  "categories": [
+    "productivity",
+    "utilities"
+  ],
+  "shortcuts": [
+    {
+      "name": "Напоминания",
+      "url": "./#tasks"
+    },
+    {
+      "name": "Покупки",
+      "url": "./#goods"
+    }
   ]
 }

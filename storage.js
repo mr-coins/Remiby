@@ -196,13 +196,13 @@ async function googleAccess() {
   if (!state?.client) {
     root.innerHTML =
       '<details class="googleInfo"><summary>' +
-      ru('Регистрация через Google', 'Sign up with Google') +
+      ru('Синхронизация', 'Sync') +
       '<span>' +
       ru(state ? 'Скоро' : 'Нет сети', state ? 'Soon' : 'Offline') +
       '</span></summary><small>' +
       ru(
-        'После входа личные записи будут доступны на других устройствах.',
-        'Sign in to access your entries on other devices.'
+        'Без входа личные записи хранятся в этом браузере.',
+        'Without sign-in, personal entries stay in this browser.'
       ) +
       '</small></details>'
     return

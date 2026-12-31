@@ -585,3 +585,20 @@ test('personal sync preserves offline changes and refuses late data after accoun
   assert.equal(writes, 1)
   assert.equal(JSON.parse(local.get('cache.base')).rev, 2)
 })
+
+test('Android launch shortcuts stay within scope and preserve installed identity',()=>{
+ const manifest=JSON.parse(read('app.webmanifest'))
+ for(const root of ['https://example.org/','https://example.org/Remiby/']){
+  assert.equal(new URL(manifest.id,root).href, new URL(manifest.start_url,root).href)
+  assert.deepEqual(manifest.shortcuts.map(item=>new URL(item.url,root).href),[root+'#tasks',root+'#goods'])
+ }
+ for(const icon of manifest.icons){
+  const png=readFileSync(new URL(icon.src,import.meta.url))
+  assert.equal(png.toString('ascii',1,4),'PNG')
+  assert.equal(icon.sizes,png.readUInt32BE(16)+'x'+png.readUInt32BE(20))
+ }
+})
+test('guest mode never requests identity or sync on boot',()=>{
+ const start=vm.runInNewContext(read('storage.js')+'\nstartPersonalSync',{activeAccount:''})
+ assert.doesNotThrow(()=>start())
+})
