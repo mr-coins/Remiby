@@ -41,7 +41,7 @@ h3 { font-size:13px; color:var(--dim); font-weight:600; margin:20px 0 10px }
 .late,.danger { color:#b64032 }
 .row .food { font-size:22px; margin-right:5px }
 summary { display:list-item; cursor:pointer; padding:14px 0 }
-details .row .item { text-decoration:line-through; color:var(--dim) }
+.completedRows .row .item { text-decoration:line-through; color:var(--dim) }
 dialog { width:min(500px,100%); max-height:94dvh; color:inherit; overscroll-behavior:contain }
 dialog::backdrop { background:#14193266; backdrop-filter:blur(4px) }
 body:has(dialog[open]) { overflow:hidden }
@@ -802,7 +802,7 @@ dialog #sheetBack:active { background:var(--accent-bg) }
 :is(#reminders,#shopping) .taskMeta small { margin:0; line-height:1.38 }
 :is(#reminders,#shopping) .taskMeta .when svg { vertical-align:-3px; margin-right:4px }
 :is(#reminders,#shopping) .taskActions { grid-area:1/4/3/5; display:flex; align-items:center; padding-left:4px }
-:is(#reminders,#shopping) details .taskTitle { text-decoration:line-through; color:var(--dim) }
+:is(#reminders,#shopping) .completedRows .taskTitle { text-decoration:line-through; color:var(--dim) }
 :is(#reminders,#shopping) .taskTitle:disabled,:is(#reminders,#shopping) .taskMeta:disabled { opacity:1 }
 body { --group-ink:#7862c7 }
 body[data-list-tone="1"] { --group-ink:#148967 }
@@ -886,3 +886,17 @@ body[data-list-tone="5"] { --group-ink:#258797 }
   .columns h2:has(.sectionMore) [data-list] i { display:none }
 }
 @media(max-width:350px) { .columns h2:has(.sectionMore):has(.scopePick) .kindMark { display:none } }
+
+#reminders .schedulePanel>summary {
+  display:flex; align-items:center; gap:7px; min-height:46px; list-style:none;
+  color:var(--ink); border-top:1px solid var(--line); padding:8px 1px;
+}
+#reminders .schedulePanel:first-child>summary { border-top:0 }
+.schedulePanel>summary::-webkit-details-marker { display:none }
+.schedulePanel>summary svg { flex:none; width:17px; height:17px; color:var(--dim) }
+.schedulePanel>summary svg:first-child { color:var(--accent) }
+.schedulePanel>summary b { color:var(--dim); font-size:12px; font-weight:560 }
+.schedulePanel>summary small { margin-left:auto; font-size:12px; font-variant-numeric:tabular-nums; text-align:right }
+.schedulePanel>summary svg:last-child { width:15px; transform:rotate(90deg) }
+.schedulePanel[open]>summary svg:last-child { transform:rotate(-90deg) }
+@media(max-width:355px) { #reminders .schedulePanel>summary { gap:4px; font-size:13px } }

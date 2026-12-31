@@ -512,3 +512,23 @@ test('Section actions preserve other scopes, completed rows and recurring schedu
     assert.equal(milk.done,now)
     assert.ok(milk.next>now)
   `))
+
+test('Home keeps daily reminders and separates longer intervals by next date', () =>
+  run(`
+    ${extract('homeReminders','finishEntry')}
+    const daily={repeat:{unit:'day',n:1}}
+    const once={at:20}
+    const all=[{repeat:{unit:'year',n:1},at:90,priority:3},daily,once,
+      {repeat:{unit:'day',n:2},at:12},{repeat:{unit:'month',n:6},at:60},
+      {repeat:{unit:'week',n:1},at:30},{repeat:{unit:'month',n:1},at:45}]
+    const result=homeReminders(all)
+    assert.deepEqual(result.current,[daily,once])
+    assert.deepEqual(result.scheduled.map(r=>r.at),[12,30,45,60,90])
+    assert.equal(all[0].at,90)
+    assert.equal(schedulePanel([],null,false),'')
+    const chevron=''
+    const html=schedulePanel(result.scheduled,()=>'<article></article>',false)
+    assert.ok(html.includes('По расписанию'))
+    assert.equal(html.includes(' open'),false)
+    assert.equal(html.match(/<article>/g).length,5)
+  `))

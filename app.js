@@ -710,6 +710,30 @@ function arrangedList(rows, shop, renderRow, grouped) {
     )
     .join('')
 }
+function homeReminders(active) {
+  const current = [], scheduled = []
+  for (const row of active) {
+    const rule = row.repeat
+    const periodic = rule && (rule.unit === 'day' ? rule.n > 1 : ['week','month','year'].includes(rule.unit))
+    if (periodic) scheduled.push(row)
+    else current.push(row)
+  }
+  scheduled.sort((a,b) => (a.at || Infinity) - (b.at || Infinity))
+  return { current, scheduled }
+}
+function schedulePanel(rows, renderItem, open) {
+  if (!rows.length) return ''
+  const at = rows[0].at
+  const late = at && at < Date.now()
+  const next = !at ? '' : late ? ru('Просрочено','Overdue') :
+    at < +date(1) ? ru('Сегодня','Today') + ' ' + clock(at) :
+    at < +date(2) ? ru('Завтра','Tomorrow') : fmt(at,{day:'numeric',month:'short'})
+  const loop = glyph('<path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3"/>')
+  return '<details class="schedulePanel"'+(open?' open':'')+'><summary>'+loop+
+    '<span>'+ru('По расписанию','Scheduled')+'</span><b>'+rows.length+'</b>'+
+    '<small class="'+(late?'late':'')+'">'+next+'</small>'+chevron+'</summary>'+
+    rows.map(renderItem).join('')+'</details>'
+}
 function finishEntry(row, shop, now) {
   if (row.done) return
   if (!shop && !row.todo && row.repeat) {
@@ -760,8 +784,10 @@ function sectionActions(title, kind, shop, source, guest, visible, query) {
         ? ru('Будут удалены все записи, включая выполненные','All entries will be deleted, including completed ones')
         : ru('Будут отмечены выполненными','Entries to complete')
       const note = !remove && repeating ? ru('Повторы сохранятся','Repeats will continue')+' · '+repeating : ''
+      const folded = !shop && !query ? homeReminders(selected).scheduled.length : 0
       modal((remove ? clear : ru('Выполнить всё','Complete all'))+'?',
         '<div class="sectionConfirm"><strong>'+escapeHTML(scope)+'</strong><p>'+message+' · '+count+'</p>'+
+        (folded?'<p>'+ru('В том числе по расписанию','Including scheduled')+' · '+folded+'</p>':'')+
         (note?'<p>'+note+'</p>':'')+
         '<div><button id="bulkCancel">'+ru('Отмена','Cancel')+'</button><button id="bulkApply" class="primary '+(remove?'destructive':'')+'">'+
         (remove?ru('Удалить','Delete'):ru('Выполнить','Complete'))+'</button></div></div>')
@@ -943,8 +969,12 @@ function render() {
         ),
       done = visible.filter(r => r.done).sort((a, b) => b.done - a.done)
     const holder = $(shop ? '#shopping' : '#reminders'),
-      opened = holder.querySelector('details')?.open
-    listHeading(title, kind, active.length, modeOf(kind), shop, list)
+      opened = holder.querySelector('.completedRows')?.open,
+      expanded = holder.querySelector('.schedulePanel')?.open
+    const full = location.hash === '#' + list
+    const { current, scheduled } = !shop && !full && !query
+      ? homeReminders(active) : { current:active, scheduled:[] }
+    listHeading(title, kind, current.length, modeOf(kind), shop, list)
     if (!['#goods','#tasks','#frequent'].includes(location.hash)) sectionActions(title,kind,shop,source,guest,visible,query)
     const row = r => renderRow(r, shop, guest, priv, source)
     const empty = query
@@ -991,25 +1021,25 @@ function render() {
       }
       continue
     }
-    const full = location.hash === '#' + list
-    const shown = shop || full || query ? active : active.slice(0, 5)
+    const shown = shop || full || query ? current : current.slice(0, 5)
     holder.innerHTML =
-      (active.length
+      (current.length
         ? arrangedList(shown, shop, row, full && (!shop || byAisle))
-        : query && done.length
+        : scheduled.length || (query && done.length)
           ? ''
           : `<div class="empty">${drawing(shop)}<div><b>${empty}</b></div></div>`) +
-      (shown.length < active.length
+      (shown.length < current.length
         ? '<button class="more" data-list="' +
           list +
           '">' +
           ru('Ещё', 'More') +
           ' ' +
-          (active.length - shown.length) +
+          (current.length - shown.length) +
           ' ›</button>'
         : '') +
+      schedulePanel(scheduled, row, expanded) +
       (done.length
-        ? '<details ' +
+        ? '<details class="completedRows" ' +
           (query || opened ? 'open' : '') +
           '><summary>' +
           (shop ? ru('Куплено', 'Bought') : ru('Выполнено', 'Completed')) +
