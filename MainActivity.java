@@ -38,7 +38,7 @@ public final class MainActivity extends Activity {
     settings.setAllowContentAccess(false);
     settings.setAllowFileAccess(false);
     settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-    settings.setUserAgentString(settings.getUserAgentString()+" RemibyAndroid/49");
+    settings.setUserAgentString(settings.getUserAgentString()+" RemibyAndroid/50");
     page.setWebChromeClient(new WebChromeClient(){
       @Override public void onPermissionRequest(PermissionRequest req){
         String[] res=req.getResources();
