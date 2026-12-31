@@ -703,3 +703,14 @@ test('Stale personal account never sends requests',async()=>{
  })
  assert.equal(await run(),false)
 })
+
+test('Google sign-in challenge preserves account status and is uncached', async()=>{
+ const {withGoogleChallenge}=await import('./ai-auth.js')
+ const status={client:'web',subject:null,linked:false}
+ const response=withGoogleChallenge(status)
+ const {nonce,...rest}=await response.json()
+ assert.deepEqual(rest,status)
+ assert.equal(response.headers.get('cache-control'),'no-store')
+ assert.match(response.headers.get('set-cookie'),new RegExp('__Host-remiby-nonce='+nonce+'; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=300'))
+ assert.notEqual((await withGoogleChallenge(status).json()).nonce,nonce)
+})

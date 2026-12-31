@@ -189,14 +189,41 @@ function loadGoogle() {
       const script = document.createElement('script')
       script.src = 'https://accounts.google.com/gsi/client?hl='+L10N.google
       script.referrerPolicy = 'strict-origin'
-      script.onload = resolve
+      const timeout = setTimeout(() => script.onerror(), 12000)
+      script.onload = () => { clearTimeout(timeout); resolve() }
       script.onerror = () => {
+        clearTimeout(timeout)
+        script.remove()
         googleLoading = null
         reject(Error('Google'))
       }
       document.head.append(script)
     })
   return googleLoading
+}
+
+function googlePanel(root) {
+  const slot = document.createElement('div')
+  root.prepend(slot)
+  const hint = document.createElement('small')
+  hint.textContent = ru(
+    'Вход объединит личные записи в облаке Remiby. Сохраняем почту и частоту посещений.',
+    'Sign in to merge personal entries in Remiby cloud. We store email and visit counts.'
+  )
+  slot.className='googleButton'
+  const info=document.createElement('details')
+  info.className='signInfo'
+  const summary=document.createElement('summary')
+  summary.textContent=ru('Зачем входить?', 'Sync details')
+  info.append(summary,hint)
+  slot.after(info)
+  const privacy = document.createElement('a')
+  privacy.href = '/privacy'
+  privacy.textContent = ru('Конфиденциальность', 'Privacy')
+  hint.append(' ', privacy)
+  slot.dataset.label=ru('Войти через Google','Sign in with Google')
+  slot.setAttribute('aria-busy','true')
+  return slot
 }
 
 async function googleAccess() {
@@ -224,15 +251,19 @@ async function googleAccess() {
       root.textContent = ru('Откройте вход ещё раз.', 'Try signing in again.')
     }
   }
+  const native = navigator.userAgent.match(/RemibyAndroid\/(\d+)/)
+  const preview = !activeAccount ? googlePanel(root) : null
+  const sdk = preview && !native ? loadGoogle().then(()=>true,()=>false) : null
   let state
   root.setAttribute('aria-busy', 'true')
   try {
-    state = await request('accountStatus')
+    state = await request('accountStatus', { prepareSignIn: !native })
   } catch {
     state = null
   }
   if (!root.isConnected) return
   root.removeAttribute('aria-busy')
+  if (preview && (!state?.client || state.subject && !state.linked)) root.replaceChildren()
   deviceControls(root, state)
   if (!state?.client || (state.subject && state.subject !== activeAccount)) return
   const warn = document.createElement('small')
@@ -242,28 +273,11 @@ async function googleAccess() {
     warn.textContent = ru('Не удалось подключиться. Попробуйте ещё раз.', 'Could not connect. Try again.')
   }
   if (!state.subject || state.linked) {
-    const slot = document.createElement('div')
-    root.prepend(slot)
-    const hint = document.createElement('small')
-    hint.textContent = ru(
-      'Вход объединит личные записи в облаке Remiby. Сохраняем почту и частоту посещений.',
-      'Sign in to merge personal entries in Remiby cloud. We store email and visit counts.'
-    )
-    slot.className='googleButton'
-    const info=document.createElement('details')
-    info.className='signInfo'
-    const summary=document.createElement('summary')
-    summary.textContent=ru('Зачем входить?', 'Sync details')
-    info.append(summary,hint)
-    slot.after(info)
-    const privacy = document.createElement('a')
-    privacy.href = '/privacy'
-    privacy.textContent = ru('Конфиденциальность', 'Privacy')
-    hint.append(' ', privacy)
-    const native = navigator.userAgent.match(/RemibyAndroid\/(\d+)/)
+    const slot = preview || googlePanel(root)
     if (native) {
       const btn = document.createElement('a')
       btn.className = 'accountLink'
+      slot.removeAttribute('aria-busy')
       slot.append(btn)
       if (Number(native[1]) < 48) {
         btn.href = '/Remiby.apk'
@@ -289,7 +303,11 @@ async function googleAccess() {
       return
     }
     try {
-      const [challenge] = await Promise.all([request('google', { action: 'start' }), loadGoogle()])
+      const [challenge, loaded] = await Promise.all([
+        state.nonce ? state : request('google', { action: 'start' }),
+        sdk || loadGoogle().then(()=>true)
+      ])
+      if (!loaded) throw Error('Google')
       if (!root.isConnected || !dialog.open) return
       const id = google.accounts.id
       id.initialize({
@@ -324,7 +342,18 @@ async function googleAccess() {
         locale: L10N.google,
         width: Math.min(400, slot.clientWidth - 4)
       })
+      const frame = slot.querySelector('iframe')
+      const ready = () => slot.removeAttribute('aria-busy')
+      if (frame) frame.addEventListener('load', ready, {once:true})
+      else ready()
     } catch {
+      if (!slot.isConnected) return
+      slot.removeAttribute('aria-busy')
+      const retry = document.createElement('button')
+      retry.className = 'accountLink'
+      retry.textContent = ru('Повторить подключение','Retry connection')
+      retry.onclick = () => { root.replaceChildren(); googleAccess() }
+      slot.replaceChildren(retry)
       error()
     }
     return

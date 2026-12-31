@@ -7,7 +7,7 @@ import { drizzle } from 'drizzle-orm/d1'
 import { env } from 'cloudflare:workers'
 const getDb = () => drizzle(env.DB)
 import { families as F, sessions as S, members as M, attempts as T } from './worker-schema'
-import { googleSession, authSchema } from './ai-auth.js'
+import { googleSession, authSchema, withGoogleChallenge } from './ai-auth.js'
 
 const reply = (value: unknown, status = 200) =>
   Response.json(value, { status, headers: { 'Cache-Control': 'no-store' } })
@@ -122,13 +122,15 @@ async function POST(req: Request) {
       const hasList = !!(
         google && (await env.DB.prepare('SELECT 1 FROM families WHERE owner=?').bind(current).first())
       )
-      return reply({
+      const status = {
         client,
         subject,
         linked: !!linked,
         primary: linked ? await primaryDevice(req, env.DB, linked) : !!google,
         hasList
-      })
+      }
+      if (b.prepareSignIn === true && client && (!subject || linked)) return withGoogleChallenge(status)
+      return reply(status)
     }
     if (b.op === 'privateSync' || b.op === 'visit') {
       if (!personal) return reply({}, 401)

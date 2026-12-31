@@ -86,6 +86,10 @@
   </style>
   <h1>Remiby · Статистика</h1>
   <p id="status">Закрытый раздел</p>
+  <form id="unlock" hidden>
+    <input type="password" aria-label="Ключ владельца" placeholder="Ключ владельца" autocomplete="off" required maxlength="64" minlength="64" style="font:inherit;padding:12px;border:1px solid #ccd0dc;border-radius:12px;max-width:60%">
+    <button>Открыть</button>
+  </form>
   <main hidden>
     <div id="cards"></div>
     <article>
@@ -117,8 +121,8 @@
     </p>
   </main>
   <script>
-    const key = location.hash.slice(1),
-      $ = (q) => document.querySelector(q)
+    let key = location.hash.slice(1)
+    const $ = (q) => document.querySelector(q)
     history.replaceState(null, '', location.pathname)
     const date = (t) => (t ? new Date(t).toLocaleDateString('ru', { timeZone: 'UTC' }) : '—')
     function add(node, tag, text) {
@@ -138,6 +142,7 @@
         })
         if (!res.ok) throw Error()
         const { stats, users, history: series } = await res.json()
+        $('#unlock').hidden = true
         page = n
         $('#status').textContent = 'Обновлено ' + new Date().toLocaleString('ru')
         $('main').hidden = false
@@ -179,12 +184,20 @@
         $('#prev').disabled = !page
         $('#next').disabled = (page + 1) * 50 >= stats.total
       } catch {
+        $('#unlock').hidden = false
         $('#status').textContent = 'Нет доступа или соединения'
       }
     }
     $('#prev').onclick = () => load(page - 1)
     $('#next').onclick = () => load(page + 1)
     $('#update').onclick = () => load(page)
+    $('#unlock').onsubmit = e => {
+      e.preventDefault()
+      key = $('#unlock input').value.trim()
+      $('#unlock').reset()
+      load(0)
+    }
     if (key) load(0)
+    else $('#unlock').hidden = false
   </script>
 </html>

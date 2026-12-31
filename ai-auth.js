@@ -35,6 +35,11 @@ export async function sessionOwner(req, db) {
   )
 }
 
+export function withGoogleChallenge(status) {
+  const nonce = crypto.randomUUID()
+  return result({ ...status, nonce }, 200, [set(challengeName, nonce, 300)])
+}
+
 export async function googleSession(req, db, audience, body, resolver = keys, owner = null) {
   if (!audience) return result({ enabled: false }, 503)
   const token = cookie(req, sessionName)
@@ -43,10 +48,7 @@ export async function googleSession(req, db, audience, body, resolver = keys, ow
     return result({ enabled: true }, 200, [set(sessionName, '', 0), set(challengeName, '', 0)])
   }
   if (body.action === 'status') return result({ enabled: true, active: !!(await sessionOwner(req, db)) })
-  if (body.action === 'start') {
-    const nonce = crypto.randomUUID()
-    return result({ client: audience, nonce }, 200, [set(challengeName, nonce, 300)])
-  }
+  if (body.action === 'start') return withGoogleChallenge({ client: audience })
   const handoff = body.action === 'handoff'
   const nonce = handoff ? body.nonce : cookie(req, challengeName)
   if (

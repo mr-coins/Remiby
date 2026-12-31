@@ -946,3 +946,18 @@ body[data-list-tone="5"] { --group-ink:#258797 }
 .preferences :is(.prefGroup,.familyOption) {overflow-wrap:anywhere}
 main nav.intro button {min-width:0;overflow-wrap:anywhere}
 :lang(zh) h1,:lang(ko) h1,:lang(ja) h1 {letter-spacing:normal}
+
+/* Keep the account row stable while the Google frame loads. */
+#googleAccess .googleButton {position:relative;isolation:isolate;align-items:center}
+#googleAccess .googleButton[aria-busy=true]::before {
+ content:attr(data-label);position:absolute;z-index:-1;pointer-events:none;
+ width:min(400px,calc(100% - 4px));height:40px;display:grid;place-items:center;
+ background:var(--soft);color:var(--dim);border-radius:4px;font-size:14px;font-weight:500
+}
+#googleAccess .googleButton[aria-busy=true]::after {
+ content:"";position:absolute;z-index:-1;left:max(14px,calc(50% - 188px));width:14px;height:14px;
+ border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;
+ animation:loadingGoogle .85s linear infinite;pointer-events:none
+}
+@keyframes loadingGoogle {to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#googleAccess .googleButton::after{animation:none!important}}

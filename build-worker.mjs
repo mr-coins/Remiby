@@ -69,3 +69,6 @@ for (const entry of readdirSync('dist', { withFileTypes: true })) {
   if (/^(?:(?:app|example(?:-motion)?)-\d+\.js|style-\d+\.css)$/.test(entry.name))
     unlinkSync('dist/'+entry.name)
 }
+
+copyFileSync('insights.html','dist/admin.html')
+write('_redirects', '/android /Remiby.apk 302\n')
