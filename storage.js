@@ -176,7 +176,7 @@ function loadGoogle() {
   if (!googleLoading)
     googleLoading = new Promise((resolve, reject) => {
       const script = document.createElement('script')
-      script.src = 'https://accounts.google.com/gsi/client'
+      script.src = 'https://accounts.google.com/gsi/client?hl='+L10N.google
       script.referrerPolicy = 'strict-origin'
       script.onload = resolve
       script.onerror = () => {
@@ -238,7 +238,13 @@ async function googleAccess() {
       'Вход объединит личные записи в облаке Remiby. Сохраняем почту и частоту посещений.',
       'Sign in to merge personal entries in Remiby cloud. We store email and visit counts.'
     )
-    slot.after(hint)
+    slot.className='googleButton'
+    const info=document.createElement('details')
+    info.className='signInfo'
+    const summary=document.createElement('summary')
+    summary.textContent=ru('Зачем входить?', 'Sync details')
+    info.append(summary,hint)
+    slot.after(info)
     const privacy = document.createElement('a')
     privacy.href = '/privacy'
     privacy.textContent = ru('Конфиденциальность', 'Privacy')
@@ -262,7 +268,7 @@ async function googleAccess() {
         try {
           if (state.linked && !(await syncPersonal())) return error()
           const challenge = await request('google', { action: 'start' })
-          location.assign('/connect#' + challenge.nonce)
+          location.assign('/connect?lang='+L10N.lang+'#' + challenge.nonce)
         } catch {
           error()
         } finally {
@@ -300,12 +306,12 @@ async function googleAccess() {
       })
       id.renderButton(slot, {
         type: 'standard',
-        theme: document.documentElement.hasAttribute('data-night') ? 'filled_black' : 'outline',
+        theme: 'filled_blue',
         size: 'large',
-        shape: 'pill',
-        text: 'continue_with',
-        locale: en ? 'en' : 'ru',
-        width: Math.min(360, Math.floor(root.getBoundingClientRect().width))
+        shape: 'rectangular',
+        text: 'signin_with',
+        locale: L10N.google,
+        width: Math.min(400, slot.clientWidth - 4)
       })
     } catch {
       error()
@@ -411,7 +417,7 @@ function deviceControls(root, state) {
             })
           : ru('Подключено', 'Connected')
   }
-  tools.open = true
+  tools.open = false
   tools.ontoggle = update
   update()
   button(

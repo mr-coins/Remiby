@@ -1,5 +1,6 @@
 const $ = s => document.querySelector(s),
-  ru = (a, b) => (en ? b : a)
+  localLabel = text => typeof L10N==='undefined'?text:L10N.tr(text),
+  ru = (a, b) => (en ? localLabel(b) : a)
 const inviteKey = 'remiby.invitation'
 const localMode = new Set()
 const accountKey='remiby.account'
@@ -363,8 +364,7 @@ const faceNames = () =>
         'Neighbor',
         'Housemate',
         'Manager'
-      ]
-    : [
+      ].map(localLabel) : [
         'Участник',
         'Дочь',
         'Сын',
@@ -898,6 +898,8 @@ function quickProfile(){
  const field=root.querySelector('input'),strip=root.querySelector('.roleStrip'),status=root.querySelector('small')
  field.value=name
  function paint(){
+   const summary=$('#identitySummary')
+   if(summary)summary.innerHTML=portrait(avatar)+'<span><b>'+escapeHTML(field.value.trim()||ru('Ваше имя','Your name'))+'</b><span>'+ru('Роль','Role')+' · '+(avatar?names[avatar]:ru('Выбрать','Choose'))+'</span></span>'
    root.querySelector('.currentFace').innerHTML=portrait(avatar)
    root.querySelector('.roleValue').innerHTML=avatar?portrait(avatar)+names[avatar]:ru('Выбрать','Choose')
    for(const b of strip.children)b.setAttribute('aria-pressed',String(avatar!==0 && Number(b.dataset.face)===avatar))
@@ -909,6 +911,7 @@ function quickProfile(){
  }
  let serial=Promise.resolve()
  function save(){
+   paint()
    const nickname=field.value.trim()
    const value={avatar,name:nickname || (avatar?names[avatar]:'')}
    status.textContent=''

@@ -38,7 +38,7 @@ public final class MainActivity extends Activity {
     settings.setAllowContentAccess(false);
     settings.setAllowFileAccess(false);
     settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-    settings.setUserAgentString(settings.getUserAgentString()+" RemibyAndroid/48");
+    settings.setUserAgentString(settings.getUserAgentString()+" RemibyAndroid/49");
     page.setWebChromeClient(new WebChromeClient(){
       @Override public void onPermissionRequest(PermissionRequest req){
         String[] res=req.getResources();
@@ -81,7 +81,7 @@ public final class MainActivity extends Activity {
         if(!offline||!trusted(uri)||!"GET".equals(req.getMethod()))return null;
         String file=uri.getPath().substring(1);
         if(file.isEmpty())file="index.html";
-        if(!file.matches("index[.]html|app-[0-9]+[.]js|style-[0-9]+[.]css|192[.]png|512[.]png|app[.]webmanifest"))return null;
+        if(!file.matches("index[.]html|languages[.]js|app-[0-9]+[.]js|style-[0-9]+[.]css|192[.]png|512[.]png|app[.]webmanifest"))return null;
         String mime=file.endsWith(".js")?"application/javascript":file.endsWith(".css")?"text/css":file.endsWith(".png")?"image/png":file.endsWith(".html")?"text/html":"application/manifest+json";
         try{return new WebResourceResponse(mime,"UTF-8",getAssets().open(file));}
         catch(IOException e){return null;}

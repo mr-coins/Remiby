@@ -64,10 +64,24 @@ article{padding:22px 20px 22px 65px;position:relative;border-radius:21px}article
 h2{font-size:20px}article p{font-size:15px;margin-top:5px}footer{font-size:13px}
 }
 @media(max-width:355px){.phone{width:268px;height:486px}iframe{transform:scale(.683);clip-path:inset(0 round 47px)}.actions>*{font-size:14px;padding:0 12px}.actions svg{display:none}}
+
+header .brand{margin-right:auto}
+.language{position:relative;display:flex;align-items:center;gap:5px;padding:10px;margin-right:8px;min-height:44px;font:600 13px system-ui}
+.language select{cursor:pointer;position:absolute;inset:0;opacity:0;width:100%}
+.language:focus-within{outline:2px solid #304be1;border-radius:25px}
+.language svg{width:18px;height:18px}
+.hero>*{min-width:0}
+:lang(zh) h1,:lang(ko) h1,:lang(ja) h1{letter-spacing:normal;line-height:1.2}
+h1{overflow-wrap:anywhere;text-wrap:balance}
+.actions{flex-wrap:wrap}
+.actions a{max-width:100%;white-space:normal;text-align:center}
+.note{max-width:100%;white-space:normal}
+#caption{font-size:clamp(12px,3.3vw,15px);text-align:center}
+@media(max-width:425px){header a{padding:0 10px}header a svg{display:none}.language{margin-right:2px;padding:7px}.actions a{padding-inline:10px;flex:1 1 135px;font-size:14px}h1{font-size:clamp(38px,11vw,48px)}.brand{font-size:19px}.brand img{width:30px;height:30px}}
 </style>
 </head>
 <body>
-<header><div class="brand"><img src="./remiby.png" alt="">Remiby</div><a href="./">Открыть <svg viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></svg></a></header>
+<header><div class="brand"><img src="./remiby.png" alt="">Remiby</div><label class="language"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg><span></span><select></select></label><a href="./">Открыть <svg viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></svg></a></header>
 <main>
 <section class="hero">
 <div class="copy">
@@ -79,7 +93,7 @@ h2{font-size:20px}article p{font-size:15px;margin-top:5px}footer{font-size:13px}
 </div><div class="note">Бесплатно, без регистрации</div>
 </div>
 <div class="stage" role="region" aria-label="Экраны приложения">
-<div class="phone"><div class="screen"><iframe title="Как одна фраза превращается в напоминание и покупки" sandbox="allow-scripts" allow="microphone 'none'; camera 'none'; autoplay 'none'" tabindex="-1" inert src="./example"></iframe></div></div>
+<div class="phone"><div class="screen"><iframe title="Как одна фраза превращается в напоминание и покупки" sandbox="allow-scripts" allow="microphone 'none'; camera 'none'; autoplay 'none'" tabindex="-1" inert></iframe></div></div>
 <div class="controls"><div id="progress" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i><i></i></div><div id="caption">Мой день</div><button id="toggle" aria-label="Пауза"><svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zm8 0h4v16h-4z"/></svg></button></div>
 </div>
 </section>
@@ -91,17 +105,40 @@ h2{font-size:20px}article p{font-size:15px;margin-top:5px}footer{font-size:13px}
 </main>
 <footer><a href="./privacy">Конфиденциальность</a><a href="./">Открыть ↗</a></footer>
 
+<script src="./languages.js?v=49"></script>
 <script>
 const $=q=>document.querySelector(q)
 let visible=false,play=!matchMedia('(prefers-reduced-motion: reduce)').matches
 const frame=$('iframe')
+const t=L10N.site,word=L10N.word
+$('.language span').textContent=L10N.lang.toUpperCase()
+L10N.bind($('.language select'))
+document.title='Remiby · '+t[1]+' '+t[2]
+$('meta[name="description"]').content=t[3]
+$('header a').firstChild.nodeValue=t[0]+' '
+$('h1').firstChild.nodeValue=t[1]
+$('h1 em').textContent=t[2]
+$('.copy p').textContent=t[3]
+$('#install').lastChild.nodeValue=t[4]
+$('.secondary').firstChild.nodeValue=t[5]+' '
+$('.note').textContent=t[6]
+$('.stage').ariaLabel=frame.title=t[14]
+$('.features').ariaLabel=t[15]
+$('#caption').textContent=t[13]
+document.querySelectorAll('article').forEach((el,i)=>{
+ el.querySelector('h2').textContent=[word('AI-план','AI plan'),word('Напоминания','Reminders'),t[9]][i]
+ el.querySelector('p').textContent=[t[7],t[8],t[10]][i]
+})
+$('footer a').textContent=word('Конфиденциальность','Privacy')
+$('footer a:last-child').textContent=t[0]+' ↗'
 function playback(){
  frame.contentWindow.postMessage({demo:'playback',play:play&&visible&&!document.hidden},'*')
- $('#toggle').setAttribute('aria-label',play?'Пауза':'Смотреть')
+ $('#toggle').setAttribute('aria-label',play?t[11]:t[12])
  $('#toggle path').setAttribute('d',play?'M6 4h4v16H6zm8 0h4v16h-4z':'M6 3v18l15-9z')
 }
 $('#toggle').onclick=()=>{play=!play;playback()}
 frame.onload=playback
+frame.src='./example?lang='+L10N.lang
 document.addEventListener('visibilitychange',playback)
 addEventListener('message',e=>{
  if(e.source!==frame.contentWindow||e.data?.demo!=='remiby')return

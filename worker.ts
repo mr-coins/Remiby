@@ -593,7 +593,7 @@ async function planRequest(req: Request, url: URL) {
     if (speech) {
       const transcript: any = await env.AI.run('@cf/openai/whisper-large-v3-turbo', {
         audio,
-        language: lang === 'en' ? 'en' : 'ru',
+        language: ['en','uk','ru','de','fr','es','it','pt','pl','tr','zh','ja','ko'].includes(lang) ? lang : 'ru',
         task: 'transcribe'
       })
       return out({

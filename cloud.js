@@ -51,7 +51,7 @@ async function transcribeAudio(blob, signal) {
     f.onerror = no
     f.readAsDataURL(new Blob([buf]))
   })
-  const result = await requestPlan({ audio: data, lang: en ? 'en' : 'ru' }, signal)
+  const result = await requestPlan({ audio: data, lang: L10N.lang }, signal)
   return result.text
 }
 function checkWeekdays(items, text, now) {

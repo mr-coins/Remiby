@@ -1,8 +1,8 @@
 const dbKey = family ? 'remiby.family.settings' : personalCacheKey,
   read = () => JSON.parse(localStorage.getItem(dbKey) || '{"tasks":[],"goods":[],"sound":"system"}')
 let db = read(),
-  en = db.lang === 'en',
-  locale = () => (en ? 'en-US' : 'ru-RU')
+  en = typeof L10N==='undefined' ? db.lang === 'en' : L10N.lang !== 'ru',
+  locale = () => typeof L10N!=='undefined'?L10N.locale: (en ? 'en-US' : 'ru-RU')
 const escapeHTML = s => String(s).replace(/[&<>"']/g, x => '&#' + x.charCodeAt(0) + ';')
 const art = {
   frequent: 'M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5m4-1v5l3 2',
@@ -932,7 +932,7 @@ function renderRow(r, shop, guest, priv, source) {
 function render() {
   markFilter()
   $('#closeModal').ariaLabel = ru('Закрыть', 'Close')
-  document.documentElement.lang = en ? 'en' : 'ru'
+  document.documentElement.lang = typeof L10N!=='undefined'?L10N.lang:en ? 'en' : 'ru'
   $('#settings').innerHTML = icon('tune')
   $('#settings').ariaLabel = ru('Настройки', 'Settings')
   $('#today').textContent = fmt(Date.now(), { weekday: 'long', day: 'numeric', month: 'long' })
@@ -1169,12 +1169,12 @@ function remove(r, key, target = db) {
     }
   })
 }
-const unitNames = () => (en ? ['days', 'weeks', 'months', 'years'] : ['дн.', 'нед.', 'мес.', 'г.'])
+const unitNames = () => (en ? ['days', 'weeks', 'months', 'years'].map(localLabel) : ['дн.', 'нед.', 'мес.', 'г.'])
 function repeatText(rule) {
   if (!rule) return ru('Без повтора', 'Once')
   const i = units.indexOf(rule.unit)
   return rule.n === 1
-    ? (en ? ['Daily', 'Weekly', 'Monthly', 'Yearly'] : ['Ежедневно', 'Еженедельно', 'Ежемесячно', 'Ежегодно'])[i]
+    ? (en ? ['Daily', 'Weekly', 'Monthly', 'Yearly'].map(localLabel) : ['Ежедневно', 'Еженедельно', 'Ежемесячно', 'Ежегодно'])[i]
     : ru('Раз в ', 'Every ') + rule.n + ' ' + unitNames()[i]
 }
 function headerTools(r, shop, onRepeat, again, priv = false) {
@@ -1944,7 +1944,7 @@ function edit(r, priv = false) {
         m = month.getMonth(),
         selected = new Date(at)
       const days = Array.from({ length: new Date(y, m + 1, 0).getDate() }, (_, i) => new Date(y, m, i + 1))
-      const week = ru('Пн Вт Ср Чт Пт Сб Вс', 'Mo Tu We Th Fr Sa Su').split(' ')
+      const week = Array.from({length:7},(_,i)=>fmt(new Date(2024,0,1+i),{weekday:'short'}))
       choices.innerHTML = `<div class="bar"><button id="prev" aria-label="${ru('Назад', 'Previous')}" ${new Date(y, m + 1, 0) < date() ? 'disabled' : ''}>‹</button><b>${fmt(month, { month: 'long', year: 'numeric' })}</b><button id="next" aria-label="${ru('Далее', 'Next')}">›</button></div>
  <div class="calendar">${week.map(x => '<small>' + x + '</small>').join('')}${'<i></i>'.repeat((days[0].getDay() + 6) % 7)}${days.map(d => '<button data-day="' + +d + '" aria-pressed="' + (d.toDateString() === selected.toDateString()) + '" ' + (d < date() ? 'disabled' : '') + '>' + d.getDate() + '</button>').join('')}</div>
  <div class="bar"><b>${dayLabel(at)}</b><input type="time" id="exact" aria-label="${ru('Точное время', 'Exact time')}" value="${clock(at)}"></div>
@@ -2420,7 +2420,7 @@ function settings() {
   modal(
     ru('Настройки', 'Settings'),
     '<div class="preferences">' +
-      '<div class="profileBlock"><h3>'+ru('Мой аккаунт','My account')+'</h3><div id="quickProfile"></div><div id="googleAccess"></div></div>' +
+      '<div class="profileBlock"><h3>'+ru('Мой аккаунт','My account')+'</h3><details class="identity"><summary id="identitySummary"></summary><div id="quickProfile"></div></details><div id="googleAccess"></div></div>' +
       '<div class="sharingBlock"><h3>'+ru('Семья и общий доступ','Family & sharing')+'</h3>' +
       '<button class="familyOption" id="familyOption">' + scopeGlyph(0) + '<span>' +
       (invite && offer ? ru('Принять владение','Accept ownership') : family ? ru('Списки и участники','Lists & members') : ru('Общий список','Shared list')) +
@@ -2492,13 +2492,7 @@ function settings() {
     localStorage.setItem('remiby.theme', night ? 'night' : 'day')
   }
   const soundName = () => ($('#soundName').textContent = $('#sound').selectedOptions[0]?.textContent || 'Remiby')
-  $('#lang').value = en ? 'en' : 'ru'
-  $('#lang').onchange = e => {
-    db.lang = e.target.value
-    en = db.lang === 'en'
-    commit()
-    settings()
-  }
+  L10N.bind($('#lang'),()=>sessionStorage.setItem('remiby.openSync','1'))
   $('#duration').value = db.duration || 'loop'
   $('#duration').onchange = e => {
     db.duration = e.target.value
@@ -2591,7 +2585,7 @@ window.onstorage = e => {
   }
   if (!family && e.key === dbKey) {
     db = read()
-    en = db.lang === 'en'
+    en = typeof L10N==='undefined' ? db.lang === 'en' : L10N.lang !== 'ru'
     render()
   }
 }

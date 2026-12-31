@@ -6,16 +6,16 @@ const tomorrow = (hour,minute=0) => {
 }
 const make = (name,fields) => ({id:crypto.randomUUID(),name,done:false,priority:0,...fields})
 const initial = {
-  tasks:[make('Плавание',{at:tomorrow(8,30)}),make('Забрать посылку',{at:tomorrow(18)})],
-  goods:[make('Хлеб',{qty:''})],muted:true
+  tasks:[make(L10N.site[18],{at:tomorrow(8,30)}),make(L10N.site[19],{at:tomorrow(18)})],
+  goods:[make(L10N.site[20],{qty:''})],muted:true
 }
 const demo = new Map([['remiby.1',JSON.stringify(initial)]])
 const memory = {getItem:k=>demo.get(k)??null,setItem:(k,v)=>demo.set(k,v),removeItem:k=>demo.delete(k)}
 function displayExample(){
-  const call = make('Позвонить маме',{at:tomorrow(13)})
-  const milk = make('Молоко',{qty:'1 л'})
-  const fruit = make('Авокадо',{qty:'2 шт'})
-  const phrase = 'Завтра в час позвонить маме, купить литр молока и два авокадо'
+  const call = make(L10N.site[21],{at:tomorrow(13)})
+  const milk = make(L10N.site[22],{qty:L10N.site[24]})
+  const fruit = make(L10N.site[23],{qty:L10N.site[25]})
+  const phrase = L10N.site[7]
   const row = item => document.querySelector('[data-id="'+item.id+'"]')
   const css = document.createElement('style')
   css.textContent = `*{scrollbar-width:none;outline:none!important}*::-webkit-scrollbar{display:none}
@@ -42,35 +42,35 @@ function displayExample(){
   }
   const events=[]
   const at=(t,fn)=>events.push([t,fn])
-  at(0,()=>{db=structuredClone(initial);render();send('Мой день',0)})
+  at(0,()=>{db=structuredClone(initial);render();send(L10N.site[13],0)})
   at(950,()=>tap($('#plan')))
   at(1360,()=>{
     openPlan(' ')
     $('#thought').value=''
     $('#dictate').hidden=false
     pop(content)
-    send('Планы голосом',1)
+    send(L10N.site[14],1)
   })
   at(2010,()=>tap($('#dictate')))
   at(2420,()=>{
     $('#dictate').setAttribute('aria-pressed','true')
-    $('#dictate').innerHTML='<span class="meter">'+Array.from({length:13},(_,i)=>'<i style="animation-delay:-'+(i*173%900)+'ms"></i>').join('')+'</span>Стоп'
-    $('#planStatus').textContent='Слушаю…'
+    $('#dictate').innerHTML='<span class="meter">'+Array.from({length:13},(_,i)=>'<i style="animation-delay:-'+(i*173%900)+'ms"></i>').join('')+'</span>'+L10N.word('Стоп','Stop')
+    $('#planStatus').textContent=L10N.word('Слушаю…','Listening…')
   })
-  const words=phrase.split(' ')
-  words.forEach((word,i)=>at(2600+i*265,()=>{$('#thought').value=words.slice(0,i+1).join(' ')}))
+  const sep=['zh','ja'].includes(L10N.lang)?'':' ',words=phrase.split(sep)
+  words.forEach((word,i)=>at(2600+i*2900/words.length,()=>{$('#thought').value=words.slice(0,i+1).join(sep)}))
   at(5720,()=>tap($('#dictate')))
   at(6120,()=>{
     $('#dictate').setAttribute('aria-pressed','false')
-    $('#dictate').innerHTML=voiceGlyph+'Надиктовать'
-    $('#planStatus').textContent='Проверьте текст и отправьте'
+    $('#dictate').innerHTML=voiceGlyph+L10N.word('Надиктовать','Record')
+    $('#planStatus').textContent=L10N.word('Проверьте текст и отправьте','Check the text and send')
     $('#analyze').disabled=false
   })
   at(6550,()=>tap($('#analyze')))
   at(6980,()=>{
     reviewPlan([call,milk,fruit].map(item=>({...seed(item.at?'reminder':'good'),...item})),null,phrase)
     Array.from($('#drafts').children).forEach((el,i)=>pop(el,i*170))
-    send('Одна фраза — три записи',2)
+    send(L10N.site[15],2)
   })
   at(8860,()=>tap($('#keep')))
   at(9280,()=>{
@@ -79,7 +79,7 @@ function displayExample(){
     db.goods.unshift(milk,fruit)
     render()
     ;[call,milk,fruit].forEach((item,i)=>pop(row(item),i*210))
-    send('Всё по спискам',3)
+    send(L10N.site[16],3)
   })
   at(11150,()=>tap(row(milk)?.querySelector('[data-check]')))
   at(11500,()=>{
@@ -88,7 +88,7 @@ function displayExample(){
     el.querySelector('[data-check]').textContent='✓'
     el.style.background='#d3f8e6'
     el.animate([{opacity:1},{opacity:0,transform:'translateX(52px)'}],{delay:320,duration:320,fill:'forwards'})
-    send('Молоко куплено',4)
+    send(L10N.site[17],4)
   })
   at(12150,()=>{
     db.goods=db.goods.filter(item=>item!==milk)
@@ -112,5 +112,5 @@ function displayExample(){
     if(playing)handle=requestAnimationFrame(frame)
     else cancelAnimationFrame(handle)
   })
-  send('Мой день',0)
+  send(L10N.site[13],0)
 }

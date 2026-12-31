@@ -917,3 +917,32 @@ body[data-list-tone="5"] { --group-ink:#258797 }
 
 #googleAccess .accountLink{display:flex;justify-content:center;align-items:center;min-height:48px;padding:8px 12px;border-radius:24px;text-decoration:none;background:var(--surface);color:var(--ink);border:1px solid var(--line);font-weight:600}
 #googleAccess small a{color:inherit}#googleAccess [id^="gsi_"]{max-width:100%}
+
+/* Settings: compact overview, inline editing and progressive disclosure. */
+#content .preferences {gap:16px;padding-bottom:8px}
+.preferences :is(.profileBlock,.sharingBlock) h3 {font-size:13px;letter-spacing:0;color:var(--dim);margin-bottom:8px}
+.preferences .identity {background:var(--soft);border-radius:16px;padding:0 14px}
+#identitySummary {min-height:68px;gap:12px}
+#identitySummary svg {width:42px;height:42px;flex:none}
+#identitySummary>span {min-width:0;display:grid;gap:3px}
+#identitySummary b {font-weight:600;font-size:16px;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+#identitySummary span span {font-size:13px;color:var(--dim)}
+#quickProfile {padding:12px 0;border-top:1px solid var(--line)}
+#quickProfile input {background:var(--surface)}
+#quickProfile .currentFace {display:none}
+.preferences details:not([open])>summary:after {transform:none}
+#googleAccess:not(:empty) {display:flex;flex-direction:column;gap:0}
+#googleAccess .googleButton {display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;min-width:0;min-height:40px}
+#googleAccess details {background:transparent;padding:0}
+#googleAccess details>summary {padding:0;min-height:44px;font-weight:500;font-size:14px}
+#googleAccess .signInfo>summary {font-size:13px;color:var(--dim);justify-content:center;gap:6px}
+#googleAccess .signInfo>summary:after {font-size:17px;margin:0}
+#googleAccess .syncTools {border-top:1px solid var(--line)}
+#googleAccess .accountLink {background:#1559c1;color:white;border:0;border-radius:6px;width:100%}
+.preferences .sharingBlock {padding-top:14px}
+.preferences:has(.signInfo:not([open])) .profileBlock {margin-bottom:-10px}
+.preferences .prefGroup select {max-width:58%;text-overflow:ellipsis}
+.preferences .prefGroup summary span {min-width:0;overflow-wrap:anywhere}
+.preferences :is(.prefGroup,.familyOption) {overflow-wrap:anywhere}
+main nav.intro button {min-width:0;overflow-wrap:anywhere}
+:lang(zh) h1,:lang(ko) h1,:lang(ja) h1 {letter-spacing:normal}

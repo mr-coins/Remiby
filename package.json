@@ -7,7 +7,7 @@
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "check": "wrangler deploy --dry-run",
-    "test": "node --test checks.mjs device-checks.mjs"
+    "test": "node --test checks.mjs device-checks.mjs locale-checks.mjs"
   },
   "dependencies": {
     "bcryptjs": "3.0.3",

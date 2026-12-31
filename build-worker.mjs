@@ -58,4 +58,4 @@ write('example.html',page
   .replace('<link rel="manifest" href="app.webmanifest">','<meta name="robots" content="noindex"><meta http-equiv="Content-Security-Policy" content="connect-src \'none\';worker-src \'none\';form-action \'none\'">')
   .replace(script+'.js','example-motion-'+version+'.js'))
 if(!process.argv.includes('--android')) copyFileSync('Remiby.apk','dist/Remiby.apk')
-for (const file of ['welcome.html','privacy.html','connect.html','insights.html','remiby.png','_headers']) copyFileSync(file,'dist/'+file)
+for (const file of ['languages.js','policies.js','welcome.html','privacy.html','connect.html','insights.html','remiby.png','_headers']) copyFileSync(file,'dist/'+file)

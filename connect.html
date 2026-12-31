@@ -52,7 +52,12 @@
     <div id="signin"></div>
     <a hidden id="back">Вернуться в Remiby</a>
   </main>
+  <script src="/languages.js?v=49"></script>
   <script>
+    const local=(a,b)=>L10N.lang==='ru'?a:L10N.tr(b)
+    document.title=document.querySelector('h1').textContent=local('Вход в Remiby','Sign in with Google')
+    document.querySelector('#back').textContent=local('Вернуться в Remiby','Return to Remiby')
+    document.querySelector('#msg').textContent=local('Для синхронизации личных записей на ваших устройствах.','Sync personal entries across your devices.')
     const nonce = location.hash.slice(1)
     history.replaceState(null, '', '/connect')
     async function api(body) {
@@ -65,7 +70,7 @@
       return r.json()
     }
     function fail() {
-      document.querySelector('#msg').textContent = 'Откройте вход заново из приложения.'
+      document.querySelector('#msg').textContent = local('Откройте вход заново из приложения.','Open sign-in again from the app.')
     }
     async function start() {
       if (!/^[a-f0-9-]{36}$/.test(nonce)) return fail()
@@ -79,7 +84,7 @@
           try {
             const { receipt } = await api({ op: 'google', action: 'handoff', credential, nonce })
             document.querySelector('#signin').replaceChildren()
-            document.querySelector('#msg').textContent = 'Завершите вход на этом телефоне.'
+            document.querySelector('#msg').textContent = local('Завершите вход на этом телефоне.','Complete sign-in on this phone.')
             const back = document.querySelector('#back')
             back.href = 'intent://signin/' + receipt + '#Intent;scheme=remiby;package=dev.remiby.app;end'
             back.hidden = false
@@ -90,11 +95,11 @@
         }
       })
       id.renderButton(document.querySelector('#signin'), {
-        theme: 'outline',
+        theme: 'filled_blue',
         size: 'large',
-        shape: 'pill',
-        text: 'continue_with',
-        locale: 'ru'
+        shape: 'rectangular',
+        text: 'signin_with',
+        locale: L10N.google
       })
     }
   </script>

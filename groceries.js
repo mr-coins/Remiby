@@ -381,8 +381,22 @@ const actionIcons = [
  ['📚',/читать|книг|read /]
 ]
 function reminderIcon(name){
+ if(typeof L10N !== 'undefined'){
+   const match=L10N.site.indexOf(name)
+   if(match===18)return '🏊'
+   if(match===19)return '📦'
+   if(match===21)return '📞'
+ }
  const text=norm(name)
  const action=actionIcons.find(([,pattern])=>pattern.test(text))
  if(action)return action[0]
  return productIndex.get(text)?.[0] || lookupProduct(text)?.[0] || '🔔'
+}
+
+if (typeof L10N !== 'undefined' && !['en','ru'].includes(L10N.lang)) {
+  for (const item of foods) {
+    item[2] = L10N.tr(item[2])
+    if (!productIndex.has(norm(item[2]))) productIndex.set(norm(item[2]), item)
+  }
+  for (const row of [...pantry,...measures]) row[1] = L10N.tr(row[1])
 }
