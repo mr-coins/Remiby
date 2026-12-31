@@ -490,3 +490,25 @@ test('Spoken amounts survive shopping, decimals, packaging and editing', () =>
     assert.equal(quantityParts('2 уп × 100 г')[0],'2 уп × 100 г')
     assert.equal(quantityParts('любая фасовка')[0],'любая фасовка')
   `))
+
+test('Section actions preserve other scopes, completed rows and recurring schedules', () =>
+  run(`
+    ${extract('finishEntry','sectionActions')}
+    const now=Date.now()
+    const rows=Array.from({length:9},(_,id)=>({id,done:0}))
+    rows[0].done=1
+    rows[2].repeat={unit:'day',n:1}
+    rows[2].at=now
+    const subset=rows.slice(0,8)
+    applySection(rows,subset,false,false,now)
+    assert.equal(rows[0].done,1)
+    assert.equal(rows[7].done,now)
+    assert.equal(rows[8].done,0)
+    assert.ok(rows[2].at>now)
+    assert.equal(rows[2].done,0)
+    assert.deepEqual(applySection(rows,subset,false,true,now),[rows[8]])
+    const milk={id:'milk',repeat:{unit:'day',n:1}}
+    applySection([milk],[milk],true,false,now)
+    assert.equal(milk.done,now)
+    assert.ok(milk.next>now)
+  `))

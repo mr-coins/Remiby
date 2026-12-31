@@ -710,6 +710,85 @@ function arrangedList(rows, shop, renderRow, grouped) {
     )
     .join('')
 }
+function finishEntry(row, shop, now) {
+  if (row.done) return
+  if (!shop && !row.todo && row.repeat) {
+    row.at = nextTime(row.at, row.repeat)
+    row.fired = false
+  } else {
+    row.done = now
+    if (row.repeat) row.next = nextTime(now, row.repeat)
+  }
+}
+function applySection(rows, selected, shop, clear, now) {
+  const ids = new Set(selected.map(row => row.id))
+  if (clear) return rows.filter(row => !ids.has(row.id))
+  for (const row of rows) if (ids.has(row.id)) finishEntry(row, shop, now)
+  return rows
+}
+function sectionActions(title, kind, shop, source, guest, visible, query) {
+  if (!visible.length || (guest && !canFinish && !access.remove)) return
+  const more = document.createElement('button')
+  more.className = 'sectionMore'
+  more.setAttribute('aria-label', kindTitle(kind) + ' · ' + ru('Действия','Actions'))
+  more.setAttribute('aria-haspopup','dialog')
+  more.innerHTML = glyph('<g fill="currentColor" stroke="none"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></g>')
+  title.insertBefore(more, title.querySelector('.scopePick'))
+  more.onclick = () => {
+    const key = shop ? 'goods' : 'tasks'
+    const mode = modeOf(kind)
+    const active = visible.filter(row => !row.done)
+    const canMark = !guest || canFinish
+    const canClear = !guest || access.remove
+    const heading = kindTitle(kind) + (family ? ' · ' + scopeLabel(mode) : '')
+    const finish = ru('Выполнено всё','Complete all')
+    const clear = ru('Очистить всё','Clear all')
+    const tick = glyph('<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>')
+    const bin = glyph('<path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/>')
+    modal(heading,
+      (canMark ? '<button class="scopeChoice" id="finishAll" '+(active.length?'':'disabled')+'>'+tick+finish+'<b>'+active.length+'</b></button>' : '') +
+      (canClear ? '<button class="scopeChoice danger" id="clearAll">'+bin+clear+'<b>'+visible.length+'</b></button>' : ''))
+    if (canMark) $('#finishAll').onclick = () => confirmSection(false)
+    if (canClear) $('#clearAll').onclick = () => confirmSection(true)
+    function confirmSection(remove) {
+      const selected = remove ? visible : active
+      const count = selected.length
+      const snapshot = JSON.stringify(source[key])
+      const repeating = selected.filter(row => row.repeat).length
+      const scope = heading + (query ? ' · '+ru('Поиск','Search')+' «'+query+'»' : '')
+      const message = remove
+        ? ru('Будут удалены все записи, включая выполненные','All entries will be deleted, including completed ones')
+        : ru('Будут отмечены выполненными','Entries to complete')
+      const note = !remove && repeating ? ru('Повторы сохранятся','Repeats will continue')+' · '+repeating : ''
+      modal((remove ? clear : ru('Выполнить всё','Complete all'))+'?',
+        '<div class="sectionConfirm"><strong>'+escapeHTML(scope)+'</strong><p>'+message+' · '+count+'</p>'+
+        (note?'<p>'+note+'</p>':'')+
+        '<div><button id="bulkCancel">'+ru('Отмена','Cancel')+'</button><button id="bulkApply" class="primary '+(remove?'destructive':'')+'">'+
+        (remove?ru('Удалить','Delete'):ru('Выполнить','Complete'))+'</button></div></div>')
+      $('#bulkCancel').onclick = () => dialog.close()
+      $('#bulkCancel').focus({preventScroll:true})
+      $('#bulkApply').onclick = () => {
+        if (modeOf(kind)!==mode || source!==(family && mode===2?personal:db) ||
+            snapshot!==JSON.stringify(source[key]) || (guest && !(remove?access.remove:canFinish))) {
+          dialog.close()
+          toast(ru('Список изменился. Проверьте ещё раз.','List changed. Please review.'))
+          return
+        }
+        const before = JSON.parse(snapshot)
+        source[key] = applySection(source[key],selected,shop,remove,Date.now())
+        const after = JSON.stringify(source[key])
+        dialog.close()
+        commit()
+        toast((remove?ru('Удалено','Deleted'):ru('Выполнено','Completed'))+' · '+count,guest?null:()=>{
+          if (JSON.stringify(source[key])!==after || (source!==db && source!==personal))
+            return toast(ru('Список изменился','List changed'))
+          source[key]=before
+          commit()
+        })
+      }
+    }
+  }
+}
 function listHeading(el, kind, count, filter, shop, list) {
   const detail = location.hash === '#' + list
   const inner =
@@ -866,6 +945,7 @@ function render() {
     const holder = $(shop ? '#shopping' : '#reminders'),
       opened = holder.querySelector('details')?.open
     listHeading(title, kind, active.length, modeOf(kind), shop, list)
+    if (!['#goods','#tasks','#frequent'].includes(location.hash)) sectionActions(title,kind,shop,source,guest,visible,query)
     const row = r => renderRow(r, shop, guest, priv, source)
     const empty = query
       ? ru('Ничего не найдено', 'No results')
@@ -999,8 +1079,7 @@ function render() {
       if (e.target.closest('[data-check]')) {
         if (!shop && !r.todo && r.repeat && !r.done) {
           const before = { ...r }
-          r.at = nextTime(r.at, r.repeat)
-          r.fired = false
+          finishEntry(r, shop, Date.now())
           commit()
           if (guest) return
           toast(when(r), () => {
@@ -1010,8 +1089,8 @@ function render() {
           return
         }
         const old = r.done
-        r.done = old ? 0 : Date.now()
-        if ((shop || r.todo) && r.done && r.repeat) r.next = nextTime(r.done, r.repeat)
+        if (old) r.done = 0
+        else finishEntry(r, shop, Date.now())
         commit()
         if (guest) return
         toast(old ? ru('Возвращено', 'Restored') : shop ? ru('Куплено', 'Bought') : ru('Готово', 'Done'), () => {

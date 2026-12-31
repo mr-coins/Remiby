@@ -870,3 +870,19 @@ body[data-list-tone="5"] { --group-ink:#258797 }
 #content .measureBox #measure { width:auto; font-size:14px; border-left:1px solid var(--line) }
 #content .measureBox #measure[hidden] { display:none }
 #content .measureBox:has([hidden]) #quantity { width:145px }
+
+.columns h2 button.sectionMore { display:grid; place-items:center; flex:none; width:40px; height:44px; padding:0; background:none; color:var(--dim) }
+.columns h2 button.sectionMore svg { width:21px; height:21px; color:inherit }
+.columns h2 button.sectionMore:active { background:var(--soft) }
+.sectionConfirm { overflow-wrap:anywhere; font-size:15px; line-height:1.4 }
+.sectionConfirm p { margin:6px 0; color:var(--dim) }
+.sectionConfirm>div { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:20px }
+.sectionConfirm button { min-height:48px; padding:10px 6px }
+#content #clearAll,#content #clearAll svg { color:#c73a40 }
+[data-night] #content #clearAll,[data-night] #content #clearAll svg { color:#ff948a }
+#content .sectionConfirm:has(#bulkApply) #bulkApply.destructive { background:#bf3038; color:white }
+@media(max-width:390px) {
+  .columns h2:has(.sectionMore) [data-list] { font-size:15px; gap:4px }
+  .columns h2:has(.sectionMore) [data-list] i { display:none }
+}
+@media(max-width:350px) { .columns h2:has(.sectionMore):has(.scopePick) .kindMark { display:none } }
