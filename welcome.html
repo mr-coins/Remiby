@@ -10,7 +10,7 @@
 <link rel="icon" href="./192.png">
 <link rel="manifest" href="./app.webmanifest">
 <style>
-:root{--lime:#7ff759;--outline:#28662b}
+:root{--brand-blue:#364bea}
 *{box-sizing:border-box}body{margin:0;background:#fafaf7;color:#171923;font:16px/1.45 system-ui,sans-serif}
 main,header,footer{width:min(1192px,91%);margin:auto}
 header,footer,.brand,.actions,.controls,.tabs,a,button{display:flex;align-items:center}
@@ -27,16 +27,16 @@ header a{border:1px solid #d9dbe0;border-radius:50px;padding:0 19px;font-size:14
 h1,h2,p{margin:0}
 h1{font-size:clamp(54px,5.85vw,82px);letter-spacing:-.071em;line-height:1.025;font-weight:730}
 h1{color:#000}
-h1 span{color:#364bea}
-html:not([lang=ru]) h1{color:#364bea}
-em{color:var(--lime);font-style:normal}
+h1 span{color:var(--brand-blue)}
+html:not([lang=ru]) h1{color:var(--brand-blue)}
+em{color:var(--brand-blue);font-style:normal}
 .copy p{max-width:445px;font-size:clamp(18px,1.55vw,21px);letter-spacing:-.03em;color:#545969;line-height:1.48;margin:26px 0 34px}
 .actions{flex-wrap:wrap;gap:10px}
 .actions>*{padding:0 23px;height:58px;border-radius:18px;letter-spacing:-.025em}
 .primary{background:#3146e7;color:white;box-shadow:0 6px 16px #3748fc23}
 .secondary{background:#eceef2}
-.note{display:inline-block;position:relative;font-size:16px;color:var(--lime);font-weight:750;margin-top:18px}.note:after{content:"";position:absolute;left:-2%;top:100%;width:104%;height:9px;border-top:3px solid var(--lime);border-radius:55% 75% 0 0;transform:rotate(-1deg);clip-path:inset(0)}@media(prefers-reduced-motion:no-preference){.note:after{animation:ink .78s .38s both ease-out}@keyframes ink{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}}
-.stage{position:relative;isolation:isolate;overflow:hidden;background:radial-gradient(ellipse at 85% 10%,color-mix(in srgb,var(--lime) 23%,white),transparent 54%),linear-gradient(140deg,#e1edff,#b9c5ff);border-radius:40px;padding:36px 0 14px}
+.note{display:inline-block;position:relative;font-size:16px;color:#08784c;font-weight:750;margin-top:18px}.note:after{content:"";position:absolute;left:-2%;top:100%;width:104%;height:9px;border-top:3px solid #39b978;border-radius:55% 75% 0 0;transform:rotate(-1deg);clip-path:inset(0)}@media(prefers-reduced-motion:no-preference){.note:after{animation:ink .78s .38s both ease-out}@keyframes ink{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}}
+.stage{position:relative;isolation:isolate;overflow:hidden;background:radial-gradient(ellipse at 85% 10%,color-mix(in srgb,var(--brand-blue) 23%,white),transparent 54%),linear-gradient(140deg,#e1edff,#b9c5ff);border-radius:40px;padding:36px 0 14px}
 .stage:before,.stage:after{content:'';position:absolute;width:104%;aspect-ratio:1;top:44%;left:50%;transform:translate(-50%,-50%);border-radius:50%;border:1px solid #ffffff9c;z-index:-1}
 .stage:after{width:80%}
 .phone{position:relative;margin:auto;background:#eff1f5;width:304px;height:554px;border:6px solid #191c28;border-radius:38px;box-shadow:0 0 0 2px #777e93,0 22px 45px -12px #23327966;overflow:hidden}
@@ -51,7 +51,7 @@ iframe{display:block;width:375px;height:696px;border:0;transform-origin:top left
 #progress i.on{background:#3146e7}
 .features{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:54px}
 article{border:1px solid #e7e8ec;border-radius:26px;padding:28px;background:white}
-article svg{color:#364bea;width:28px;height:28px;margin-bottom:20px}
+article svg{color:var(--brand-blue);width:28px;height:28px;margin-bottom:20px}
 h2{font-size:23px;letter-spacing:-.045em;line-height:1.2}
 article p,dialog p{margin-top:10px;color:#5c6271;letter-spacing:-.015em}
 dialog{color:inherit;border:none;border-radius:28px;padding:28px;width:min(420px,92%);box-shadow:0 18px 90px #17192324}
@@ -84,9 +84,7 @@ h1{overflow-wrap:anywhere;text-wrap:balance}
 @media(max-width:425px){header a{padding:0 10px}header a svg{display:none}.language{margin-right:2px;padding:7px}.actions a{padding-inline:10px;flex:1 1 135px;font-size:14px}h1{font-size:clamp(38px,11vw,48px)}.brand{font-size:19px}.brand img{width:30px;height:30px}}
 html[lang=ru] h1{font-size:min(4.55vw,61px);line-height:1.09}
 @media(max-width:780px){html[lang=ru] h1{font-size:min(10vw,56px)}}
-em,.note{paint-order:stroke fill;-webkit-text-stroke:1.6px var(--outline)}
 h1,html[lang=ru] h1{line-height:1.27}
-.note{-webkit-text-stroke-width:1.2px}
 .note:after{top:calc(100% + 2px);border-width:2px}
 </style>
 </head>
