@@ -123,15 +123,18 @@ async function POST(req: Request) {
     const personal = linked || (google ? current : null)
     const subject = linked || google
     if (b.op === 'accountStatus') {
-      const hasList = !!(
-        google && (await env.DB.prepare('SELECT 1 FROM families WHERE owner=?').bind(current).first())
-      )
+      const ownedLists = google
+        ? await env.DB.prepare(
+            'SELECT (SELECT count(*) FROM families WHERE owner=?) + (SELECT count(*) FROM remiby_spaces WHERE host=?) AS total'
+          ).bind(current, current).first<number>('total')
+        : 0
       const status = {
         client,
         subject,
         linked: !!linked,
         primary: linked ? await primaryDevice(req, env.DB, linked) : !!google,
-        hasList
+        ownedLists,
+        hasList: !!ownedLists
       }
       if (b.prepareSignIn === true && client && (!subject || linked)) return withGoogleChallenge(status)
       return reply(status)

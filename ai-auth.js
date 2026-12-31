@@ -99,13 +99,6 @@ export async function googleSession(req, db, audience, body, resolver = keys, ow
   const known = await db.prepare('SELECT id FROM google_accounts WHERE subject=?').bind(subject).first('id')
   if (
     owner &&
-    known &&
-    known !== owner &&
-    (await db.prepare('SELECT owner FROM families WHERE owner=?').bind(owner).first('owner'))
-  )
-    return result({}, 409)
-  if (
-    owner &&
     (await db.prepare('SELECT subject FROM google_accounts WHERE id=?').bind(owner).first('subject')) &&
     known !== owner
   )
@@ -113,16 +106,25 @@ export async function googleSession(req, db, audience, body, resolver = keys, ow
   const key = crypto.randomUUID(),
     now = Date.now(),
     age = 180 * 86400
+  const adopting = owner && known !== owner
+  if (adopting && !owner.startsWith('device:')) return result({}, 409)
+  const account = known || owner || crypto.randomUUID()
+  const moves = adopting && known ? await adoptLists(db, owner, account, now) : []
   await db.batch([
-    ...(!known && owner ? [db.prepare('DELETE FROM sessions WHERE owner=?').bind(owner)] : []),
+    // A concurrent first login must roll back instead of orphaning the device.
+    ...(!known ? [db.prepare('INSERT INTO google_accounts VALUES(?,?,?)').bind(account, subject, now)] : []),
+    // Recheck the guest session inside the batch. A stale session yields NULL
+    // in the NOT NULL owner column and rolls back every ownership change.
+    adopting
+      ? db.prepare(`INSERT INTO sessions VALUES(?,(
+          SELECT ? FROM sessions WHERE token=? AND owner=? AND expires>?
+          AND NOT EXISTS(SELECT 1 FROM google_accounts WHERE id=? AND subject<>?)
+        ),?)`).bind(key, account, token, owner, now, owner, subject, now + age * 1000)
+      : db.prepare('INSERT INTO sessions VALUES(?,?,?)').bind(key, account, now + age * 1000),
+    ...moves,
+    ...(adopting ? [db.prepare('DELETE FROM sessions WHERE owner=? AND token<>?').bind(owner,key)] : []),
     db.prepare('DELETE FROM sessions WHERE expires<=?').bind(now),
     db.prepare('DELETE FROM sessions WHERE token=?').bind(token),
-    db
-      .prepare('INSERT INTO google_accounts VALUES(?,?,?) ON CONFLICT(subject) DO NOTHING')
-      .bind(known || owner || crypto.randomUUID(), subject, now),
-    db
-      .prepare('INSERT INTO sessions SELECT ?,id,? FROM google_accounts WHERE subject=?')
-      .bind(key, now + age * 1000, subject),
     ...(email
       ? [
           db
@@ -138,4 +140,38 @@ export async function googleSession(req, db, audience, body, resolver = keys, ow
     set(challengeName, '', 0),
     set('__Host-remiby-personal', '', 0)
   ])
+}
+
+// Only move owned lists. Invite credentials never confer ownership.
+async function adoptLists(db, device, account, now) {
+  const { results } = await db.prepare(
+    'SELECT id,host,name FROM remiby_spaces WHERE host IN (?,?) ORDER BY created,id'
+  ).bind(account, device).all()
+  const taken = new Set(results.map(row => row.name.toLowerCase()))
+  function distinct(name) {
+    let n = 2
+    while (taken.has((name + ' · ' + n).toLowerCase())) n++
+    const next = name + ' · ' + n
+    taken.add(next.toLowerCase())
+    return next
+  }
+  const moves = []
+  const existing = new Set(results.filter(r => r.host === account).map(r => r.name.toLowerCase()))
+  for (const row of results) {
+    if (row.host === device && existing.has(row.name.toLowerCase())) {
+      moves.push(db.prepare('UPDATE remiby_spaces SET name=? WHERE host=? AND id=?')
+        .bind(distinct(row.name), device, row.id))
+    }
+  }
+  moves.push(db.prepare('UPDATE remiby_spaces SET host=? WHERE host=?').bind(account, device))
+  const occupied = await db.prepare('SELECT 1 FROM families WHERE owner=?').bind(account).first()
+  const target = occupied ? 'space:' + crypto.randomUUID() : account
+  if (occupied) {
+    moves.push(db.prepare(`INSERT INTO remiby_spaces(id,host,name,created)
+      SELECT ?,?,?,? FROM families WHERE owner=?`).bind(target, account, distinct('Семья'), now, device))
+  }
+  for (const table of ['families','members','remiby_profiles','remiby_transfers']) {
+    moves.push(db.prepare('UPDATE ' + table + ' SET owner=? WHERE owner=?').bind(target, device))
+  }
+  return moves
 }

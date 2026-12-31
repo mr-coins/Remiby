@@ -714,3 +714,114 @@ test('Google sign-in challenge preserves account status and is uncached', async(
  assert.match(response.headers.get('set-cookie'),new RegExp('__Host-remiby-nonce='+nonce+'; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=300'))
  assert.notEqual((await withGoogleChallenge(status).json()).nonce,nonce)
 })
+
+
+test('Guest lists stay isolated through first login, second device, identical names and invite rotation', async () => {
+  const { DatabaseSync } = await import('node:sqlite')
+  const { buildSync } = await import('esbuild')
+  const { createRequire } = await import('node:module')
+  const require = createRequire(import.meta.url)
+  const sql = new DatabaseSync(':memory:')
+  function prepare(query, args = []) {
+    const statement = () => sql.prepare(query)
+    return {
+      bind: (...values) => prepare(query, values),
+      first: key => {
+        const row = statement().get(...args)
+        return key ? row?.[key] : row
+      },
+      raw: () => {
+        const stmt = statement()
+        stmt.setReturnArrays(true)
+        return stmt.all(...args)
+      },
+      all: () => ({ results: statement().all(...args) }),
+      run: () => ({ meta: statement().run(...args) })
+    }
+  }
+  const DB = { prepare, async batch(statements) {
+    sql.exec('BEGIN')
+    try {
+      const result = statements.map(s => s.run())
+      sql.exec('COMMIT')
+      return result
+    } catch (error) {
+      sql.exec('ROLLBACK')
+      throw error
+    }
+  }}
+  const bundle = buildSync({ entryPoints: ['worker.ts'], bundle:true, write:false,
+    platform:'node', format:'cjs', external:['cloudflare:workers'] })
+  const mod = { exports: {} }
+  new Function('require','module','exports', bundle.outputFiles[0].text)(
+    id => id === 'cloudflare:workers' ? { env:{ DB, GOOGLE_CLIENT_ID:'test' } } : require(id), mod, mod.exports)
+  const api = async (cookie, op, params = {}, expected = 200) => {
+    const response = await mod.exports.default.fetch(new Request('https://example.org/api', {
+      method:'POST', headers:{ cookie, 'x-remiby':'1' }, body:JSON.stringify({op,...params})
+    }))
+    assert.equal(response.status, expected, op + ' ' + response.status)
+    return { ...await response.json(), cookie:response.headers.get('set-cookie')?.split(';')[0] }
+  }
+  async function login(cookie, subject, expected = 200) {
+    const nonce = crypto.randomUUID(), credential = crypto.randomUUID()
+    sql.prepare('INSERT INTO google_returns VALUES(?,?,?,?,?)').run(credential,nonce,subject,null,Date.now()+60000)
+    return (await api(cookie+'; __Host-remiby-nonce='+nonce,'google',{action:'finish',credential},expected)).cookie
+  }
+  const guest = async () => (await api('', 'start')).cookie
+  const a = await guest(), b = await guest(), c = await guest()
+  const init = async (cookie, name, space = '') => {
+    const { code, rev } = await api(cookie,'open',{space})
+    await api(cookie,'save',{space,rev,data:{tasks:[],goods:[{id:crypto.randomUUID(),name}]}})
+    return code
+  }
+  const first = await init(a,'A'), second = await init(b,'B'), third = await init(c,'C')
+  assert.equal(new Set([first,second,third]).size,3)
+  const list = async cookie => (await api(cookie,'newSpace',{name:'Work'})).id
+  const x = await list(a), y = await list(b)
+  const xCode = await init(a,'X',x), yCode = await init(b,'Y',y)
+  await api(a,'open',{space:y},403)
+  await api(b,'open',{space:x},403)
+  const {key:invite} = await api(c,'join',{link:second,name:'Guest'})
+  const check = async (cookie, params, name) => {
+    const row = await api(cookie,'open',params)
+    assert.deepEqual(row.data.goods.map(g=>g.name),[name])
+    return row
+  }
+  await api(b,'myProfile',{name:'Host B',avatar:2})
+  const original = await login(a,'one')
+  assert.equal((await check(original,{},'A')).code,first)
+  await api(a,'open',{},401)
+  const merged = await login(b,'one')
+  await api(b,'open',{},401)
+  await login(merged,'different',409)
+  const returning = await login('','one')
+  assert.equal((await api(returning,'accountStatus')).ownedLists,4)
+  const spaces = (await api(returning,'spaces')).spaces
+  assert.equal(spaces.length,3)
+  assert.equal(new Set(spaces.map(s=>s.name)).size,3)
+  const migrated = spaces.find(s=>s.id!==x && s.id!==y).id
+  const moved = await check(returning,{space:migrated},'B')
+  assert.equal(moved.code,second)
+  assert.equal(moved.hostProfile.name,'Host B')
+  assert.equal(moved.members.length,1)
+  assert.equal((await api(returning,'join',{link:second})).space,migrated)
+  await api(c,'rotate',{invite},403)
+  await api(c,'open',{space:y},403)
+  assert.equal((await check(returning,{space:x},'X')).code,xCode)
+  assert.equal((await check(returning,{space:y},'Y')).code,yCode)
+  assert.equal((await check(returning,{},'A')).code,first)
+  assert.equal((await check(c,{invite},'B')).code,undefined)
+  await api(c,'spaces',{invite},403)
+  await api(c,'open',{space:migrated},403)
+  await check(c,{},'C')
+  await api(merged,'rotate',{space:migrated})
+  await api(c,'join',{link:second},403)
+  await check(c,{invite},'B')
+  const other = await login('','two')
+  assert.deepEqual((await api(other,'spaces')).spaces,[])
+  await api(other,'open',{space:y},403)
+  const adopted = await login(c,'two')
+  assert.equal((await check(adopted,{},'C')).code,third)
+  await check(adopted,{invite},'B')
+  sql.close()
+})
