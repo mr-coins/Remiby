@@ -595,7 +595,7 @@ function putGood(target, item, repeat, assignee, priority, added) {
   if (previous?.author) next.author = previous.author
   if (previous && invite && target === db) next.assignee = previous.assignee || ''
   if (previous) target.goods[target.goods.indexOf(previous)] = next
-  else target.goods.push(next)
+  else { target.goods.push(next); if(typeof reach==='function')reach('added') }
   return () => {
     const index = target.goods.findIndex(g => g.id === next.id && g.added === added && !g.done)
     if (index < 0) return
@@ -2082,7 +2082,7 @@ function edit(r, priv = false) {
       if (prefs.lead && prefs.signal !== 'off') entry.lead = prefs.lead
     }
     localStorage.removeItem('alarm:' + entry.id)
-    if (!target.tasks.includes(entry)) target.tasks.push(entry)
+    if (!target.tasks.includes(entry)) { target.tasks.push(entry); reach('added') }
     if(family && !r)setSection('reminder',priv?2:0)
     dialog.close()
     commit()
@@ -2607,6 +2607,7 @@ document.onvisibilitychange = () => {
   }
 }
 view()
+reach('opened')
 startFamily()
 startPersonalSync()
 const returnToSync=sessionStorage.getItem('remiby.openSync')==='1'

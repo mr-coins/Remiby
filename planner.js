@@ -774,6 +774,7 @@ function reviewPlan(rows, existing = null, raw = '') {
     for (const { target, key, entry, kind } of pending) {
       if (existing) for (const k of ['goods', 'tasks']) target[k] = target[k].filter((x) => x !== existing)
       target[key].push(entry)
+      if(typeof reach==='function')reach('added')
       if (family) {
         setSection(kind, target === personal ? 2 : 0)
       }

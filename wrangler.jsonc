@@ -24,6 +24,7 @@
       "/plan"
     ]
   },
+  "ratelimits": [{"name":"REMIBY_LIMIT","namespace_id":"5301","simple":{"limit":120,"period":60}}],
   "ai": {
     "binding": "AI"
   }

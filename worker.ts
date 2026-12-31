@@ -1,5 +1,5 @@
 import { deviceSchema, deviceOwner, primaryDevice, devices, visit } from './devices.js'
-import { report } from './report.js'
+import { report, traffic, metricSchema } from './report.js'
 import { syncPrivate, privateSchema } from './private-sync.js'
 import { createPlan } from './plan-service.js'
 import { and, eq, gt, sql } from 'drizzle-orm'
@@ -76,6 +76,11 @@ async function POST(req: Request) {
     return reply({}, 403)
   const b = await req.json<any>().catch(() => null)
   if (!b || typeof b.op !== 'string') return reply({}, 400)
+  if (b.op === 'report' || b.op === 'traffic') {
+    const key = b.op + ':' + (req.headers.get('cf-connecting-ip') || 'unknown')
+    if (!(await env.REMIBY_LIMIT.limit({key})).success) return reply({},429)
+    return b.op === 'report' ? report(env.DB,b) : traffic(env.DB,b)
+  }
   const client = env.GOOGLE_CLIENT_ID || process.env.GOOGLE_CLIENT_ID || ''
   const db = getDb(),
     guest = typeof b.invite === 'string'
@@ -98,7 +103,6 @@ async function POST(req: Request) {
       .where(and(eq(S.token, token), gt(S.expires, Date.now())))
   )[0]?.owner
   if (['startSync', 'pair', 'makeCode'].includes(b.op)) return reply({}, 410)
-  if (b.op === 'report') return report(env.DB, b)
   if (
     [
       'accountStatus',
@@ -501,6 +505,7 @@ const schema = [
   ...authSchema,
   ...deviceSchema,
   privateSchema,
+  ...metricSchema,
   'CREATE TABLE IF NOT EXISTS remiby_profiles(owner TEXT PRIMARY KEY,name TEXT NOT NULL,avatar INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS remiby_spaces(id TEXT PRIMARY KEY,host TEXT NOT NULL,name TEXT NOT NULL COLLATE NOCASE,created INTEGER NOT NULL,UNIQUE(host,name))',
   'CREATE TABLE IF NOT EXISTS remiby_transfers(owner TEXT PRIMARY KEY,recipient TEXT NOT NULL,expires INTEGER NOT NULL)',

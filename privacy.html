@@ -6,8 +6,24 @@
 <h2>Совместные списки</h2>Общие записи, имена, роли и права хранятся на сервере и доступны участникам в пределах выданных прав. Передавайте приглашения только тем, кому доверяете.
 <h2>Диктовка и AI</h2>При диктовке распознавание может выполнять поставщик браузера или устройства. При записи голоса аудио передаётся для распознавания Cloudflare. Для составления плана текст и время могут передаваться Cloudflare Workers AI или Google Gemini. Не диктуйте секретные данные.
 <h2>Статистика</h2>Для подключённых аккаунтов учитываются дни и частота посещений. Храним историю посещений около 90 дней. Владелец видит адреса зарегистрированных пользователей и показатели активности. Содержимое списков в статистику не входит.
-<h2>Управление данными</h2>Выход прекращает синхронизацию на устройстве. Облачная копия сохраняется для следующего входа. По вопросам доступа и удаления данных пишите с привязанного адреса на адрес поддержки, указанный в окне входа Google. Данные аккаунта хранятся до удаления. Права Google можно отозвать в <a href="https://myaccount.google.com/connections">настройках Google</a>.<script src="/languages.js?v=52"></script><script src="/policies.js?v=52"></script>
+<h2>Управление данными</h2>Выход прекращает синхронизацию на устройстве. Облачная копия сохраняется для следующего входа. По вопросам доступа и удаления данных пишите с привязанного адреса на адрес поддержки, указанный в окне входа Google. Данные аккаунта хранятся до удаления. Права Google можно отозвать в <a href="https://myaccount.google.com/connections">настройках Google</a>.<p id="journey"></p>
+<script src="/languages.js?v=53"></script><script src="/policies.js?v=53"></script>
 <script>
+document.querySelector('#journey').textContent={
+ru:'На сайте мы считаем визиты, источник перехода, нажатия на скачивание, открытие приложения и добавление записи. Случайный код вкладки действует 30 минут. Эти данные хранятся до 90 дней отдельно от аккаунта, без текста записей. Чтобы отключить подсчёт, включите DNT или GPC в браузере.',
+en:'We measure visits, source, download clicks, app opens and item creation using a random 30-minute tab ID. Data is kept for up to 90 days without account links or item text. Enable DNT or GPC to opt out.',
+uk:'Рахуємо візити, джерела, натискання для завантаження, відкриття й додавання записів. Код вкладки діє 30 хвилин. Дані без тексту й прив’язки до акаунта зберігаються до 90 днів. Вимкнення через DNT або GPC.',
+es:'Medimos visitas, origen, clics de descarga, aperturas y creación de elementos. Identificador aleatorio por pestaña de 30 minutos. Hasta 90 días sin cuenta ni texto. Activa DNT o GPC para excluirte.',
+fr:'Visites, sources, clics de téléchargement, ouvertures et ajouts sont comptés avec un identifiant aléatoire de 30 minutes par onglet. Conservation jusqu’à 90 jours sans compte ni texte. Désactivation via DNT ou GPC.',
+de:'Besuche, Quellen, Download-Klicks, App-Aufrufe und neue Einträge werden mit einer zufälligen 30-Minuten-Tab-ID gezählt. Bis zu 90 Tage ohne Kontobezug oder Inhalt. DNT oder GPC deaktiviert die Erfassung.',
+it:'Misuriamo visite, fonte, clic di download, aperture e aggiunte con un ID casuale per scheda di 30 minuti. Fino a 90 giorni senza account o testo. Disattiva con DNT o GPC.',
+pt:'Medimos visitas, origem, cliques de download, aberturas e inclusões com ID aleatório de 30 minutos por aba. Até 90 dias sem conta ou texto. Desative com DNT ou GPC.',
+pl:'Zliczamy wizyty, źródła, kliknięcia pobrania, otwarcia i dodania z losowym ID karty na 30 minut. Do 90 dni bez konta i treści. Wyłącz przez DNT lub GPC.',
+tr:'Ziyaret, kaynak, indirme tıklaması, açılış ve eklemeler 30 dakikalık rastgele sekme kimliğiyle sayılır. Hesap ve metin olmadan en fazla 90 gün saklanır. DNT veya GPC ile kapatın.',
+zh:'使用30分钟随机标签页标识统计访问、来源、下载点击、打开和添加记录。数据最多保留90天，不关联账号或内容。启用 DNT 或 GPC 可关闭。',
+ja:'訪問、流入元、ダウンロードのクリック、起動、追加を30分間のランダムなタブIDで計測します。アカウントや内容と紐付けず最長90日保存します。DNT または GPC で停止できます。',
+ko:'30분간 유효한 임의 탭 ID로 방문, 유입 경로, 다운로드 클릭, 열기, 추가를 측정합니다. 계정과 내용 없이 최대 90일 보관합니다. DNT 또는 GPC로 해제하세요.'
+}[L10N.lang]
 if(L10N.lang!=='ru'){
  const entries=policies[L10N.lang]
  document.querySelector('h1').textContent=L10N.tr('Privacy')

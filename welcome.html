@@ -6,6 +6,14 @@
 <title>Remiby — напоминания и покупки голосом</title>
 <meta name="description" content="Скажите, что нужно сделать и купить. Remiby составит план и поможет поделиться делами с близкими. Бесплатно, без регистрации.">
 <meta name="theme-color" content="#fafaf7">
+<link rel="canonical" href="https://remiby.stenya61.workers.dev/welcome">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Remiby">
+<meta property="og:title" content="Remiby — напоминания и покупки голосом">
+<meta property="og:description" content="Продиктуйте дела и покупки одной фразой. Проверьте план и поделитесь им с близкими.">
+<meta property="og:url" content="https://remiby.stenya61.workers.dev/welcome">
+<meta name="twitter:card" content="summary">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Remiby","url":"https://remiby.stenya61.workers.dev/welcome","operatingSystem":"Android, Web","applicationCategory":"ProductivityApplication","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
 <meta property="og:image" content="https://remiby.stenya61.workers.dev/remiby.png">
 <link rel="icon" href="./192.png">
 <link rel="manifest" href="./app.webmanifest">
@@ -113,7 +121,8 @@ h1,html[lang=ru] h1{line-height:1.27}
 </main>
 <footer><a href="./privacy">Конфиденциальность</a><a href="./">Открыть ↗</a></footer>
 
-<script src="./languages.js?v=52"></script>
+<script src="./reach.js?v=53" defer></script>
+<script src="./languages.js?v=53"></script>
 <script>
 const $=q=>document.querySelector(q)
 let visible=false,play=!matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -124,7 +133,7 @@ L10N.bind($('.language select'))
 const headline={
  ru:['Говорите Remiby','всё Спланирует'],en:['Tell Remiby','It’ll plan everything'],uk:['Скажіть Remiby','Усе спланує'],es:['Díselo a Remiby','Lo planifica todo'],fr:['Parlez à Remiby','Tout sera planifié'],de:['Sag’s Remiby','Alles wird geplant'],pt:['Fale com Remiby','Tudo será planejado'],it:['Dillo a Remiby','Pensa a tutto'],pl:['Powiedz Remiby','Wszystko zaplanuje'],tr:['Remiby’ye söyle','Her şeyi planlar'],zh:['告诉 Remiby','一切安排妥当'],ja:['Remiby に話すだけ','すべて計画します'],ko:['Remiby에게 말하세요','모두 계획해 드려요']
 }[L10N.lang]
-document.title='Remiby · '+headline.join(' — ')
+if(L10N.lang!=='ru')document.title='Remiby · '+headline.join(' — ')
 $('meta[name="description"]').content=t[3]
 $('header a').firstChild.nodeValue=t[0]+' '
 if(L10N.lang!=='ru'){const end=document.createElement('em');end.textContent=headline[1];$('h1').replaceChildren(headline[0],document.createElement('br'),end)}

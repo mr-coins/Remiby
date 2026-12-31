@@ -60,7 +60,7 @@ write('example.html',page
   .replace('<link rel="manifest" href="app.webmanifest">','<meta name="robots" content="noindex"><meta http-equiv="Content-Security-Policy" content="connect-src \'none\';worker-src \'none\';form-action \'none\'">')
   .replace(script+'.js','example-motion-'+version+'.js'))
 if(!process.argv.includes('--android')) copyFileSync('Remiby.apk','dist/Remiby.apk')
-for (const file of ['languages.js','policies.js','welcome.html','privacy.html','connect.html','insights.html','remiby.png','_headers']) copyFileSync(file,'dist/'+file)
+for (const file of ['reach.js','admin.js','languages.js','policies.js','welcome.html','privacy.html','connect.html','insights.html','remiby.png','_headers']) copyFileSync(file,'dist/'+file)
 
 // Only generated versioned artifacts. Leave unrelated files and source assets alone.
 const current = new Set([script+'.js', style, 'example-motion-'+version+'.js'])
@@ -72,3 +72,6 @@ for (const entry of readdirSync('dist', { withFileTypes: true })) {
 
 copyFileSync('insights.html','dist/admin.html')
 write('_redirects', '/android /Remiby.apk 302\n')
+
+write('robots.txt','User-agent: *\nAllow: /\nSitemap: https://remiby.stenya61.workers.dev/sitemap.xml\n')
+write('sitemap.xml','<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://remiby.stenya61.workers.dev/welcome</loc></url><url><loc>https://remiby.stenya61.workers.dev/privacy</loc></url></urlset>')

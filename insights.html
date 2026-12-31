@@ -1,203 +1,55 @@
 <!doctype html>
-<html lang="ru">
-  <meta charset="utf-8" /><meta name="robots" content="noindex,nofollow" /><meta
-    name="referrer"
-    content="no-referrer"
-  /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>Remiby · Статистика</title>
-  <style>
-    body {
-      background: #f2f4f9;
-      color: #1b2132;
-      font: 15px system-ui;
-      max-width: 1000px;
-      padding: 20px;
-      margin: auto;
-    }
-    h1 {
-      letter-spacing: -1px;
-    }
-    h2 {
-      font-size: 19px;
-    }
-    #cards {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
-      gap: 10px;
-    }
-    section,
-    article {
-      background: white;
-      border-radius: 18px;
-      padding: 18px;
-      overflow: auto;
-    }
-    article {
-      margin: 16px 0;
-    }
-    b {
-      display: block;
-      font-size: 28px;
-    }
-    small,
-    p {
-      color: #606779;
-    }
-    table {
-      border-collapse: collapse;
-      width: 100%;
-      white-space: nowrap;
-    }
-    td,
-    th {
-      padding: 12px;
-      text-align: left;
-      border-bottom: 1px solid #eee;
-    }
-    button {
-      border: 0;
-      background: #374ad8;
-      padding: 12px 16px;
-      color: white;
-      border-radius: 14px;
-    }
-    button:disabled {
-      opacity: 0.35;
-    }
-    #bars {
-      display: flex;
-      align-items: end;
-      gap: 6px;
-      min-width: 560px;
-    }
-    #bars div {
-      text-align: center;
-      flex: 1;
-    }
-    i {
-      display: block;
-      background: #5a6be6;
-      border-radius: 6px;
-      margin: 4px 0;
-    }
-    #links {
-      display: flex;
-      justify-content: space-between;
-    }
-  </style>
-  <h1>Remiby · Статистика</h1>
-  <p id="status">Закрытый раздел</p>
-  <form id="unlock" hidden>
-    <input type="password" aria-label="Ключ владельца" placeholder="Ключ владельца" autocomplete="off" required maxlength="64" minlength="64" style="font:inherit;padding:12px;border:1px solid #ccd0dc;border-radius:12px;max-width:60%">
-    <button>Открыть</button>
-  </form>
-  <main hidden>
-    <div id="cards"></div>
-    <article>
-      <h2>Активные аккаунты · 14 дней</h2>
-      <div id="bars"></div>
-    </article>
-    <article>
-      <h2>Подключённые аккаунты</h2>
-      <table>
-        <thead>
-          <tr>
-            <th>Почта или способ</th>
-            <th>Создан</th>
-            <th>Заходил</th>
-            <th>Дней / 30</th>
-            <th>Визитов / 30</th>
-          </tr>
-        </thead>
-        <tbody></tbody>
-      </table>
-    </article>
-    <div id="links">
-      <button id="prev">Назад</button><button id="update">Обновить</button><button id="next">Далее</button>
-    </div>
-    <p>
-      Только аккаунты с синхронизацией. Локальные гости не учитываются. Визит начинается после 30 минут
-      перерыва или в новый день UTC. Активированные аккаунты хотя бы раз сохранили список. Последний визит
-      показан за 30 дней.
-    </p>
-  </main>
-  <script>
-    let key = location.hash.slice(1)
-    const $ = (q) => document.querySelector(q)
-    history.replaceState(null, '', location.pathname)
-    const date = (t) => (t ? new Date(t).toLocaleDateString('ru', { timeZone: 'UTC' }) : '—')
-    function add(node, tag, text) {
-      const item = document.createElement(tag)
-      item.textContent = text
-      node.append(item)
-      return item
-    }
-    let page = 0
-    async function load(n) {
-      try {
-        const res = await fetch('/api', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-remiby': '1' },
-          body: JSON.stringify({ op: 'report', key, page: n }),
-          cache: 'no-store'
-        })
-        if (!res.ok) throw Error()
-        const { stats, users, history: series } = await res.json()
-        $('#unlock').hidden = true
-        page = n
-        $('#status').textContent = 'Обновлено ' + new Date().toLocaleString('ru')
-        $('main').hidden = false
-        $('#cards').replaceChildren()
-        for (const [label, value] of Object.entries({
-          Всего: stats.total,
-          Google: stats.registered,
-          'По коду': stats.total - stats.registered,
-          'Новые за 7 дней': stats.new7,
-          Активировали: stats.activated,
-          Сегодня: stats.dau,
-          'За 7 дней': stats.wau,
-          'За 30 дней': stats.mau,
-          'Визитов за 30 дней': stats.visits,
-          'Визитов на аккаунт': stats.mau ? (stats.visits / stats.mau).toFixed(1) : '—'
-        }))
-          add(add($('#cards'), 'section', label), 'b', value)
-        $('#bars').replaceChildren()
-        for (let d = 13; d >= 0; d--) {
-          const day = new Date(Date.now() - 86400000 * d).toISOString().slice(0, 10)
-          const count = series.find((r) => r.day === day)?.people || 0
-          const bar = add($('#bars'), 'div', count)
-          add(bar, 'i', '').style.height =
-            2 + (count * 90) / Math.max(1, ...series.map((r) => r.people)) + 'px'
-          add(bar, 'small', day.slice(5).split('-').reverse().join('.'))
-        }
-        $('tbody').replaceChildren()
-        for (const u of users) {
-          const tr = add($('tbody'), 'tr', '')
-          for (const value of [
-            u.email || (u.registered ? 'Google' : 'По коду'),
-            date(u.created),
-            date(u.last_seen),
-            u.days,
-            u.visits
-          ])
-            add(tr, 'td', value)
-        }
-        $('#prev').disabled = !page
-        $('#next').disabled = (page + 1) * 50 >= stats.total
-      } catch {
-        $('#unlock').hidden = false
-        $('#status').textContent = 'Нет доступа или соединения'
-      }
-    }
-    $('#prev').onclick = () => load(page - 1)
-    $('#next').onclick = () => load(page + 1)
-    $('#update').onclick = () => load(page)
-    $('#unlock').onsubmit = e => {
-      e.preventDefault()
-      key = $('#unlock input').value.trim()
-      $('#unlock').reset()
-      load(0)
-    }
-    if (key) load(0)
-    else $('#unlock').hidden = false
-  </script>
-</html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Обзор · Remiby</title><link rel="icon" href="/192.png">
+<style>
+*{box-sizing:border-box}body{background:#f5f6fa;color:#181b2b;margin:0;font:15px/1.48 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header,main,#message,#unlock{max-width:1130px;margin:auto;padding:0 22px}header,.line,nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{padding-block:22px 12px}header img{width:38px;border-radius:12px}h1,h2,p{margin:0}h1{font-size:22px;letter-spacing:-.7px}h2{font-size:18px;letter-spacing:-.4px}
+header b{font-size:20px}header span,.line>span{margin-left:auto}nav{margin-bottom:18px;gap:6px}
+button,input{font:inherit;border:1px solid #dce0ec;background:white;color:inherit;padding:10px 15px;border-radius:12px;min-height:44px;max-width:100%}
+button{cursor:pointer;font-weight:550}button:hover{border-color:#4855dc}button:disabled{opacity:.45;cursor:default}
+button[aria-pressed=true],.primary{background:#3449df;color:white;border-color:transparent}
+#message,small,p,th,label{color:#5a6277;font-size:13px}#message{margin-bottom:16px}
+#unlock{margin-top:8vh;max-width:430px}#unlock input,#unlock button{width:100%;margin-top:12px}
+.cards,.pair{display:grid;gap:14px;grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:14px}
+.pair{grid-template-columns:repeat(2,minmax(0,1fr))}article,.tile{background:#fff;border:1px solid #e4e6ef;border-radius:20px;padding:22px;min-width:0}
+.tile strong{display:block;font-size:32px;line-height:1.3;letter-spacing:-1px;margin:7px 0}
+article p{margin:6px 0 16px}.row{margin:15px 0}.row b{font-size:14px}.row span{font-weight:600}
+progress{display:block;width:100%;height:10px;appearance:none;border:0;background:#edf0fa;border-radius:12px;margin:6px 0}
+progress::-webkit-progress-bar{background:#edf0fa;border-radius:12px}progress::-webkit-progress-value{background:#4456df;border-radius:12px}
+progress::-moz-progress-bar{background:#4456df;border-radius:12px}
+#returns progress::-webkit-progress-value{background:#13855e}
+.scroll{overflow-x:auto}table{width:100%;text-align:left;border-collapse:collapse;white-space:nowrap;font-size:14px}th,td{padding:12px;border-bottom:1px solid #edf0f5}th{font-weight:550;background:#f7f8fb}
+#accounts article,.wide{margin-bottom:16px}#search{margin:18px 0}#search input{flex:1;min-width:120px}
+#graph{display:flex;align-items:end;height:142px;gap:4px}#graph div{display:flex;flex:1;min-width:0;align-items:end;height:100%}
+#graph i{background:#6979ee;border-radius:5px 5px 0 0;width:100%;min-height:2px}#graph div:last-child i{background:#3244ce}
+#graph div:hover i{background:#158462}#range{justify-content:space-between;margin-top:5px}
+#pager{justify-content:space-between;margin-top:14px}details{margin-top:12px}summary{cursor:pointer;color:#3244ce}main{padding-bottom:40px}
+@media(max-width:720px){header,main,#message{padding-inline:14px}.cards{grid-template-columns:1fr 1fr;gap:9px}.pair{grid-template-columns:1fr}.tile,article{padding:15px;border-radius:16px}button,input{font-size:14px;padding:9px 11px}.tile strong{font-size:26px}header{gap:8px}header img{width:32px}#graph{gap:2px}#search input{font-size:16px}.line{gap:8px}}
+</style>
+<script defer src="/admin.js?v=53"></script></head>
+<body>
+<header><img src="/192.png" alt=""><b>Remiby</b><span></span><button id="refresh" hidden>Обновить</button><button id="lock" hidden>Выйти</button></header>
+<div id="message" role="status">Закрытый раздел</div>
+<form id="unlock" hidden><h1>Вход для владельца</h1><input type="password" autocomplete="off" aria-label="Ключ владельца" placeholder="Ключ владельца" required minlength="64" maxlength="64"><button class="primary">Открыть</button></form>
+<main hidden>
+<nav><button id="overviewTab" aria-pressed="true">Обзор</button><button id="usersTab" aria-pressed="false">Пользователи</button></nav>
+<section id="overview">
+<div class="cards" id="summary"></div>
+<div class="pair">
+<article><h2>От визита до добавления записи</h2><p>Сайт · 30 дней · шаги в одной вкладке за 30 минут</p><div id="funnel"></div><small id="downloads"></small></article>
+<article><h2>Возвращаемость</h2><p>Какой процент аккаунтов снова открыл приложение в указанный день после регистрации</p><div id="returns"></div><small>Регистрации за 90 дней. Учитываем только полные дни UTC. Прочерк означает, что данных пока нет.</small></article>
+</div>
+<article class="wide"><h2>Активные аккаунты по дням</h2><p>За 30 дней · сегодня день ещё не завершён</p><div id="graph"></div><div class="line" id="range"></div><details><summary>Дни и визиты</summary><div class="scroll"><table><thead><tr><th>Дата</th><th>Аккаунты</th><th>Визиты</th></tr></thead><tbody id="daily"></tbody></table></div></details></article>
+<div class="pair">
+<article><h2>Откуда приходят</h2><p id="since"></p><div class="scroll"><table><thead><tr><th>Канал</th><th>Визиты</th><th>Открыли</th><th>Добавили</th><th>APK</th></tr></thead><tbody id="channels"></tbody></table></div></article>
+<article><h2>Активация и приглашения</h2><div id="activation"></div><p id="referral"></p><p>Доход не измеряется. Приложение бесплатное.</p><small>Аккаунты учитываются после подключения синхронизации. Посещения сайта считаются отдельно и не привязаны к почте.</small></article>
+</div></section>
+<section id="accounts" hidden><article><div class="line"><h1>Пользователи</h1><span></span><button class="primary" id="export">Скачать CSV</button></div>
+<form id="search" class="line"><input type="search" placeholder="Поиск по email" aria-label="Поиск по email" maxlength="254"><button>Найти</button></form>
+<p id="count"></p><div class="scroll"><table><thead><tr><th>Email</th><th>Регистрация</th><th>Синхронизация</th><th>Активность за 30 дней</th><th>Дней за 30</th><th>Визитов за 30</th></tr></thead><tbody id="people"></tbody></table></div>
+<div id="pager" class="line"><button id="prev">Назад</button><small id="page"></small><button id="next">Далее</button></div></article>
+<p>В CSV попадут все найденные аккаунты. Последняя активность показана за 30 дней. Личные записи в отчёт не включены.</p></section>
+</main></body></html>

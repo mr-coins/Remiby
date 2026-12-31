@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { devices, deviceOwner, deviceSchema, visit } from './devices.js'
 import { privateSchema, syncPrivate } from './private-sync.js'
 import { authSchema } from './ai-auth.js'
-import { report } from './report.js'
+import { report, traffic, metricSchema } from './report.js'
 import { readFileSync } from 'node:fs'
 function setup() {
   const sql = new DatabaseSync(':memory:')
@@ -12,6 +12,8 @@ function setup() {
     ...authSchema,
     ...deviceSchema,
     privateSchema,
+    ...metricSchema,
+    'CREATE TABLE members(joined INTEGER)',
     'CREATE TABLE attempts(id TEXT PRIMARY KEY,count INTEGER)'
   ])
     sql.exec(s)
@@ -95,4 +97,33 @@ test('owner metrics omit private payloads', { skip: !process.env.REMIBY_OWNER_CH
   assert.equal(data.users[1].email, 'demo@example.org')
   assert.ok(!JSON.stringify(data).includes('SECRET'))
   sql.close()
+})
+
+test('journeys deduplicate repeat events and preserve order', async()=>{
+ const {db,sql}=setup()
+ const id=crypto.randomUUID()
+ for(const step of ['web','view','opened','added','view','apk','apk'])
+   assert.equal((await traffic(db,{id,step,channel:'telegram'})).status,204)
+ assert.equal((await traffic(db,{id,step:'bad',channel:'telegram'})).status,400)
+ const row=sql.prepare('SELECT count(*) n,max(stage) stage,max(apk) apk FROM journeys').get()
+ assert.deepEqual([row.n,row.stage,row.apk],[1,4,1])
+ sql.close()
+})
+test('retention excludes unfinished cohorts, search and export page across 250 accounts',{skip:!process.env.REMIBY_OWNER_CHECK},async()=>{
+ const {db,sql}=setup()
+ const key=readFileSync('../RemibySigning/Remiby-admin.html','utf8').split('#')[1].slice(0,64)
+ for(let i=0;i<251;i++){
+   sql.prepare("INSERT INTO google_accounts VALUES(?,?,unixepoch('now','-8 days')*1000)").run('u'+i,'s'+i)
+   sql.prepare('INSERT INTO verified_emails VALUES(?,?)').run('u'+i,'test'+i+'@example.org')
+ }
+ sql.exec("INSERT INTO usage_days VALUES(date('now','-1 day'),'u0',1,1)")
+ const data=await (await report(db,{key,search:'TEST0@'})).json()
+ assert.equal(data.matched,1)
+ assert.equal(data.retention[1].eligible,251)
+ assert.equal(data.retention[1].returned,1)
+ assert.equal(data.retention[2].eligible,0)
+ const last=await (await report(db,{key,export:true,page:1})).json()
+ assert.equal(last.users.length,1)
+ assert.equal(last.matched,251)
+ sql.close()
 })
