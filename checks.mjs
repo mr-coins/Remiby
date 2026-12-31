@@ -851,3 +851,22 @@ test('Guest lists stay isolated through first login, second device, identical na
   await api(returning,'deleteSpace',{code:first,rev:0},409)
   sql.close()
 })
+
+test('Personal settings open the shared list sheet for new and returning owners', () => {
+  const src = read('sharing.js')
+  const menu = src.slice(src.indexOf('const actionButton ='),src.indexOf('async function updateGroup'))
+  for (const known of [false, true]) {
+    const manage = {}
+    let target
+    const ctx = {
+      localStorage: { getItem: () => known ? 'yes' : null },
+      ru: (text) => text, scopeGlyph: () => '<svg/>', settings() {}, sheetRoute() {},
+      modal: (_, html) => assert.match(html, /id="manage"/),
+      $: () => manage, familyOrigin: 'https://example.org',
+      location: { assign: url => {target = url} }
+    }
+    vm.runInNewContext(menu + '\npersonalFamily()', ctx)
+    manage.onclick()
+    assert.equal(target, 'https://example.org/family#' + (known ? 'manage' : 'import'))
+  }
+})

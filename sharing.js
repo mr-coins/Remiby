@@ -568,7 +568,7 @@ const actionButton = (id, title, cls = '') =>
 function personalFamily() {
   const known = localStorage.getItem('remiby.shared') === 'yes'
   modal(ru('Семья и общий доступ','Family & sharing'),
-    '<div class="setup"><div class="groupIcon">' + familyIcon + '</div><p>' +
+    '<div class="setup"><div class="groupIcon">' + scopeGlyph(0) + '</div><p>' +
     ru('Личные записи останутся у вас.', 'Personal items stay private.') + '</p></div>' +
     actionButton('manage',known ? ru('Открыть список','Open list') : ru('Создать общий список','Create shared list'),'primary'))
   sheetRoute(settings,personalFamily)
