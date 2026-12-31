@@ -114,7 +114,7 @@ async function sync(rotate = false) {
       rev = res.rev
       dirty = JSON.stringify(data) !== JSON.stringify(shareData())
     } else {
-      const res = await request(rotate ? 'rotate' : 'open')
+      const res = await request(rotate ? 'rotate' : 'open', { create: pendingInvite === 'created' })
       const rightsChanged = JSON.stringify(access) !== JSON.stringify(res.rights)
       if (invite && rightsChanged) {
         dialog.close()
@@ -186,6 +186,10 @@ async function sync(rotate = false) {
     setStatus(dirty ? ru('Сохраняю…', 'Saving…') : ru('Синхронизировано', 'Synced'))
   } catch (e) {
     if(!connected)showStartup(['401','403'].includes(e.message)?'denied':'error')
+    if (!invite && e.message === '410') {
+      dirty = false
+      return await returnToLists()
+    }
     if (invite && dirty && ['403', '412'].includes(e.message)) {
       dirty = false
       rev = -1
@@ -690,6 +694,50 @@ function memberCard(m) {
       updateGroup('remove', { token: m.id })
   }
 }
+async function returnToLists() {
+  sessionStorage.removeItem(inviteKey)
+  sessionStorage.removeItem('remiby.space')
+  const { primary, spaces } = await request('spaces', { invite: null, space: '' }).catch(() => ({}))
+  if (primary || spaces?.length) {
+    if (!primary) sessionStorage.setItem('remiby.space', spaces[0].id)
+    localStorage.setItem('remiby.shared','yes')
+    localStorage.setItem('remiby.home','owner')
+    location.replace('/family?switch='+Date.now()+'#own')
+  } else {
+    localStorage.removeItem('remiby.home')
+    if (spaces) localStorage.removeItem('remiby.shared')
+    location.replace('/?personal')
+  }
+}
+function listExit(host) {
+  const button = $('#exitList')
+  const title = spaceName || ru('Семья','Family')
+  const expected = { code, rev }
+  button.onclick = async () => {
+    if (dirty) return toast(ru('Идёт сохранение','Saving changes'))
+    const warning = host
+      ? ru('Удалить список для всех без возможности восстановления?', 'Permanently delete this list for everyone?')
+      : ru('Выйти из списка? Для возврата понадобится приглашение.', 'Leave this list? You’ll need an invitation to rejoin.')
+    if (!confirm(title + '\n\n' + warning)) return
+    button.disabled = true
+    try {
+      await request(host ? 'deleteSpace' : 'leaveSpace', host ? expected : {})
+      if (!host) {
+        for (const key of Object.keys(localStorage))
+          if (key.startsWith('remiby.member.') && localStorage.getItem(key) === invite) localStorage.removeItem(key)
+      }
+      await returnToLists()
+    } catch (error) {
+      button.disabled = false
+      if (error.message === '409') {
+        dialog.close()
+        rev = -1
+        sync()
+        toast(ru('Список изменился. Проверьте записи.', 'List changed. Review items.'))
+      } else toast(ru('Нет связи','Offline'))
+    }
+  }
+}
 function familyMenu(fresh = false) {
   const host = connected && !invite && code
   const title = spaceName || ru('Семья и общий доступ', 'Family & sharing')
@@ -741,7 +789,9 @@ function familyMenu(fresh = false) {
   const myCard = profile && connected ? '<button class="person selfCard" id="editSelf"><span>' +
     portrait(profile.avatar) + '</span><span>' + escapeHTML(profile.name || ru('Мой профиль','My profile')) +
     '<small>' + (invite ? ru('Вы','You') : ru('Владелец','Owner')) + '</small></span>' + chevron + '</button>' : ''
-  modal(title, myCard + body)
+  const exit = connected ? actionButton('exitList', host ? ru('Удалить список','Delete list') : ru('Выйти из списка','Leave list'), 'danger') : ''
+  modal(title, myCard + body + exit)
+  if (connected) listExit(host)
   const path = host ? [settings,spaceMenu,familyMenu] : [settings,familyMenu]
   sheetRoute(...path)
   if ($('#editSelf')) $('#editSelf').onclick=()=>editSelf(profile,path)
@@ -819,43 +869,49 @@ async function spaceMenu(){
     button.onclick=()=>space===id?familyMenu():choose(id)
     root.append(button)
   }
-  row({id:'',name:ru('Семья','Family')})
   try {
-    const {spaces}=await request('spaces')
+    const {spaces,primary}=await request('spaces')
     if(!root.isConnected)return
+    if (primary) row({id:'',name:ru('Семья','Family')})
     spaces.forEach(row)
     root.insertAdjacentHTML('beforeend',actionButton('newSpace',icon('plus')+ru('Создать список','Create list')))
     $('#newSpace').onclick=()=>{
-      modal(ru('Новый список','New list'),'<form class="spaceMenu" id="spaceForm"><input required maxlength="40" aria-label="'+ru('Название','Name')+'" placeholder="'+ru('Например, друзья','For example, friends')+'"><button class="primary">'+ru('Создать','Create')+'</button><small role="alert"></small></form>')
+      modal(ru('Новый список','New list'),'<form id="spaceForm"><input autocomplete="off" required maxlength="40" aria-label="'+ru('Название','Name')+'" placeholder="'+ru('Название списка','List name')+'"><small role="alert"></small><button type="submit" class="primary" disabled>'+ru('Создать','Create')+'</button></form>')
       sheetRoute(settings,spaceMenu,()=>$('#newSpace')?.click())
       const form=$('#spaceForm'), field=form.querySelector('input'), submit=form.querySelector('button')
       const presets=document.createElement('div')
       presets.className='spacePresets'
-      const names=[ru('Друзья','Friends'),ru('Работа','Work'),ru('Учёба','Study'),ru('Другое','Other')]
-      names.forEach((name,i)=>{
+      const familyName=ru('Семья','Family')
+      const names=[familyName,ru('Друзья','Friends'),ru('Работа','Work'),ru('Учёба','Study')]
+      const taken=[...(primary?[familyName]:[]),...spaces.map(s=>s.name)].map(norm)
+      const refresh=()=>{
+        const value=field.value.trim()
+        submit.disabled=!value
+        form.querySelector('small').textContent=''
+        for(const b of presets.children)b.setAttribute('aria-pressed',String(norm(value)===norm(b.textContent)))
+      }
+      for(const name of names.filter(n=>!taken.includes(norm(n)))){
         const button=document.createElement('button')
         button.type='button'
         button.textContent=name
-        button.onclick=()=>{
-          field.value=i===3?'':name
-          if(i===3)field.focus()
-          for(const b of presets.children)b.setAttribute('aria-pressed',String(b===button))
-        }
+        button.onclick=()=>{field.value=name;refresh()}
         presets.append(button)
-      })
-      field.before(presets)
-      field.oninput=()=>{for(const b of presets.children)b.removeAttribute('aria-pressed')}
+      }
+      if(presets.childElementCount)field.after(presets)
+      field.oninput=refresh
+      refresh()
       form.onsubmit=async e=>{
         e.preventDefault()
         const name=field.value.trim()
         if(!name || submit.disabled)return
         if(dirty)return toast(ru('Идёт сохранение','Saving changes'))
-        if([ru('Семья','Family'),...spaces.map(s=>s.name)].some(n=>norm(n)===norm(name))){
+        if(taken.includes(norm(name))){
           form.querySelector('small').textContent=ru('Такой список уже есть','List already exists')
           return
         }
         submit.disabled=true
         try{
+          if(!primary && norm(name)===norm(familyName))return location.replace('/family?create='+Date.now()+'#import')
           const {id}=await request('newSpace',{name})
           if(form.isConnected&&dialog.open)choose(id)
         }catch{

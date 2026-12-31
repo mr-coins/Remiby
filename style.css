@@ -762,7 +762,7 @@ dialog .heading #closeModal:focus-visible { outline:2px solid var(--accent) }}
 .spaceMenu button svg { width:20px; height:20px; flex:none; color:var(--dim) }
 .spaceMenu button span { flex:1 }
 .spaceMenu button[aria-current=true],.spaceMenu #newSpace { color:var(--accent); background:var(--accent-bg) }
-.spaceMenu input { width:100%; min-width:0 }
+
 
 .visibility #everyone { overflow:hidden; min-width:0; overflow-wrap:anywhere }
 
@@ -842,8 +842,6 @@ body[data-list-tone="5"] { --group-ink:#258797 }
 .sharingBlock .familyOption svg { width:20px; height:20px; color:var(--accent) }
 .sharingBlock .familyOption span { flex:1 }
 .sharingBlock .prefGroup { border:0 }
-.spacePresets { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }
-.spacePresets button { min-height:44px }
 #googleAccess:not(:empty) { display:grid; gap:10px; margin-top:12px }
 #googleAccess:empty,#quickProfile small:empty { display:none }
 
@@ -961,3 +959,15 @@ main nav.intro button {min-width:0;overflow-wrap:anywhere}
 }
 @keyframes loadingGoogle {to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){#googleAccess .googleButton::after{animation:none!important}}
+
+#spaceForm { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; background:none; margin:8px 0 0; padding:0 }
+#spaceForm input { width:100%; padding:13px 14px; background:var(--surface); border:1px solid var(--line); font-size:16px }
+#spaceForm input:focus { outline:2px solid var(--accent); outline-offset:-2px }
+#spaceForm small { color:var(--warn) }
+#spaceForm small:empty { display:none }
+#spaceForm .primary { margin-top:4px; background:#4854de; color:white; min-height:50px }
+#spaceForm .primary:disabled { opacity:.55; box-shadow:none }
+.spacePresets { display:flex; flex-wrap:wrap; gap:0 7px }
+.spacePresets button { padding:0 13px; border-radius:24px; font-size:14px; font-weight:500; background:var(--soft); border-block:5px solid transparent; background-clip:padding-box }
+.spacePresets button[aria-pressed=true] { background-color:var(--accent-bg); color:var(--accent); font-weight:650 }
+#exitList { margin:16px 0 0; background:none; color:var(--warn); border-top:1px solid var(--line); border-radius:0 }

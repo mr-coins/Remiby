@@ -212,7 +212,8 @@ async function POST(req: Request) {
     )
       .bind(current)
       .all()
-    return reply({ spaces: results })
+    const primary = !!(await env.DB.prepare('SELECT 1 FROM families WHERE owner=?').bind(current).first())
+    return reply({ spaces: results, primary })
   }
   if (!guest && current && b.op === 'newSpace') {
     const name = String(b.name || '')
@@ -239,6 +240,30 @@ async function POST(req: Request) {
     owner = b.space
   }
   if (!owner) return reply({}, guest ? 403 : 401)
+  if (b.op === 'leaveSpace') {
+    if (!member) return reply({}, 403)
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM remiby_transfers WHERE owner=? AND recipient=?').bind(owner,member.publicId),
+      env.DB.prepare('DELETE FROM members WHERE owner=? AND token=?').bind(owner,member.token)
+    ])
+    return reply({ ok: true })
+  }
+  if (b.op === 'deleteSpace') {
+    if (guest || !current) return reply({}, 403)
+    if (!Number.isInteger(b.rev) || typeof b.code !== 'string') return reply({}, 400)
+    // Keep the same guard throughout the transaction. Old tabs cannot delete a replacement list.
+    const guard = ' AND EXISTS(SELECT 1 FROM families WHERE owner=? AND revision=? AND code=?)'
+    const params = [owner,b.rev,b.code]
+    const batch = await env.DB.batch([
+      ...['members','remiby_profiles','remiby_transfers'].map(table =>
+        env.DB.prepare('DELETE FROM '+table+' WHERE owner=?'+guard).bind(owner,...params)),
+      owner === current
+        ? env.DB.prepare('INSERT OR REPLACE INTO closed_primary(owner) SELECT owner FROM families WHERE owner=? AND revision=? AND code=?').bind(...params)
+        : env.DB.prepare('DELETE FROM remiby_spaces WHERE host=? AND id=?'+guard).bind(current,owner,...params),
+      env.DB.prepare('DELETE FROM families WHERE owner=? AND revision=? AND code=?').bind(...params)
+    ])
+    return batch[batch.length-1].meta.changes ? reply({ ok:true }) : reply({},409)
+  }
   const where = eq(F.owner, owner)
   const hand = await env.DB.prepare('SELECT recipient FROM remiby_transfers WHERE owner=? AND expires>?')
     .bind(owner, Date.now())
@@ -339,7 +364,20 @@ async function POST(req: Request) {
     complete: !guest || !!member.finish
   }
   const visible = (k: string) => scope === 'both' || scope === k
-  if (!guest && b.op === 'open') await db.insert(F).values({ owner, code: uuid() }).onConflictDoNothing()
+  if (!guest && b.op === 'open') {
+    if (owner === current && b.create === true) {
+      await env.DB.batch([
+        env.DB.prepare('DELETE FROM closed_primary WHERE owner=?').bind(owner),
+        env.DB.prepare('INSERT OR IGNORE INTO families(owner,code) VALUES(?,?)').bind(owner,uuid())
+      ])
+    } else if (owner !== current || b.create !== false) {
+      const condition = owner === current
+        ? 'NOT EXISTS(SELECT 1 FROM closed_primary WHERE owner=?)'
+        : 'EXISTS(SELECT 1 FROM remiby_spaces WHERE id=?)'
+      await env.DB.prepare('INSERT OR IGNORE INTO families(owner,code) SELECT ?,? WHERE '+condition)
+        .bind(owner,uuid(),owner).run()
+    }
+  }
   if (['profile', 'rotate', 'rename', 'grant', 'remove'].includes(b.op)) {
     if (guest) return reply({}, 403)
     const match = and(eq(M.publicId, b.token || ''), eq(M.owner, owner))
@@ -385,7 +423,7 @@ async function POST(req: Request) {
         .where(match)
   }
   const [family] = await db.select().from(F).where(where)
-  if (!family) return reply({}, 403)
+  if (!family) return reply({}, !guest && b.op === 'open' ? 410 : 403)
   const self = member?.publicId || 'owner'
   const roster = await db
     .select({
@@ -506,6 +544,7 @@ async function POST(req: Request) {
 }
 const schema = [
   ...authSchema,
+  'CREATE TABLE IF NOT EXISTS closed_primary(owner TEXT PRIMARY KEY)',
   ...deviceSchema,
   privateSchema,
   ...metricSchema,
