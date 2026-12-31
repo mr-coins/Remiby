@@ -906,3 +906,11 @@ body[data-list-tone="5"] { --group-ink:#258797 }
 #googleAccess small:empty { display:none }
 
 .androidApp #install{display:none!important}
+
+#googleAccess details{border-radius:16px;background:var(--soft);padding:0 14px}
+#googleAccess summary{cursor:pointer;padding:14px 0;color:var(--ink);font-size:15px;font-weight:600}
+#googleAccess details[open]{padding-bottom:10px}
+#googleAccess details button,#googleAccess input,#googleAccess code{display:block;background:var(--surface);width:100%;margin:7px 0;padding:12px;border-radius:12px;font-size:14px;text-align:center}
+#googleAccess code{font-size:16px;font-weight:bold;user-select:all;overflow-wrap:anywhere}
+#googleAccess details details{padding:0}
+#googleAccess details details summary{font-weight:500;color:var(--dim)}

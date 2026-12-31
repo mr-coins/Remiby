@@ -2604,7 +2604,9 @@ document.onvisibilitychange = () => {
 view()
 startFamily()
 startPersonalSync()
-if(!family && location.search==='?account')settings()
+const returnToSync=sessionStorage.getItem('remiby.openSync')==='1'
+sessionStorage.removeItem('remiby.openSync')
+if(!changingHome && (returnToSync||(!family && location.search==='?account')))settings()
 tick()
 setInterval(tick, 2000)
 setInterval(() => {

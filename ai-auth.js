@@ -54,7 +54,7 @@ export async function googleSession(req, db, audience, body, resolver = keys, ow
     body.credential.length > 8192
   )
     return result({}, 400)
-  let subject
+  let subject, email
   try {
     const { payload } = await jwtVerify(body.credential, resolver, {
       issuer: ['accounts.google.com', 'https://accounts.google.com'],
@@ -66,6 +66,8 @@ export async function googleSession(req, db, audience, body, resolver = keys, ow
     if (!payload.sub || payload.nonce !== nonce || (payload.azp && payload.azp !== audience))
       return result({}, 401)
     subject = payload.sub
+    if (payload.email_verified === true && typeof payload.email === 'string' && payload.email.length <= 254)
+      email = payload.email
   } catch {
     return result({}, 401)
   }
@@ -95,7 +97,16 @@ export async function googleSession(req, db, audience, body, resolver = keys, ow
       .bind(known || owner || crypto.randomUUID(), subject, now),
     db
       .prepare('INSERT INTO sessions SELECT ?,id,? FROM google_accounts WHERE subject=?')
-      .bind(key, now + age * 1000, subject)
+      .bind(key, now + age * 1000, subject),
+    ...(email
+      ? [
+          db
+            .prepare(
+              'INSERT OR REPLACE INTO verified_emails SELECT id,? FROM google_accounts WHERE subject=?'
+            )
+            .bind(email, subject)
+        ]
+      : [])
   ])
   return result({ enabled: true, active: true }, 200, [set(sessionName, key, age), set(challengeName, '', 0)])
 }

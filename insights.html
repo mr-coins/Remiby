@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="ru">
+  <meta charset="utf-8" /><meta name="robots" content="noindex,nofollow" /><meta
+    name="referrer"
+    content="no-referrer"
+  /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>Remiby · Статистика</title>
+  <style>
+    body {
+      background: #f2f4f9;
+      color: #1b2132;
+      font: 15px system-ui;
+      max-width: 1000px;
+      padding: 20px;
+      margin: auto;
+    }
+    h1 {
+      letter-spacing: -1px;
+    }
+    h2 {
+      font-size: 19px;
+    }
+    #cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+      gap: 10px;
+    }
+    section,
+    article {
+      background: white;
+      border-radius: 18px;
+      padding: 18px;
+      overflow: auto;
+    }
+    article {
+      margin: 16px 0;
+    }
+    b {
+      display: block;
+      font-size: 28px;
+    }
+    small,
+    p {
+      color: #606779;
+    }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      white-space: nowrap;
+    }
+    td,
+    th {
+      padding: 12px;
+      text-align: left;
+      border-bottom: 1px solid #eee;
+    }
+    button {
+      border: 0;
+      background: #374ad8;
+      padding: 12px 16px;
+      color: white;
+      border-radius: 14px;
+    }
+    button:disabled {
+      opacity: 0.35;
+    }
+    #bars {
+      display: flex;
+      align-items: end;
+      gap: 6px;
+      min-width: 560px;
+    }
+    #bars div {
+      text-align: center;
+      flex: 1;
+    }
+    i {
+      display: block;
+      background: #5a6be6;
+      border-radius: 6px;
+      margin: 4px 0;
+    }
+    #links {
+      display: flex;
+      justify-content: space-between;
+    }
+  </style>
+  <h1>Remiby · Статистика</h1>
+  <p id="status">Закрытый раздел</p>
+  <main hidden>
+    <div id="cards"></div>
+    <article>
+      <h2>Активные аккаунты · 14 дней</h2>
+      <div id="bars"></div>
+    </article>
+    <article>
+      <h2>Подключённые аккаунты</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Почта или способ</th>
+            <th>Создан</th>
+            <th>Заходил</th>
+            <th>Дней / 30</th>
+            <th>Визитов / 30</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </article>
+    <div id="links">
+      <button id="prev">Назад</button><button id="update">Обновить</button><button id="next">Далее</button>
+    </div>
+    <p>
+      Только аккаунты с синхронизацией. Локальные гости не учитываются. Визит начинается после 30 минут
+      перерыва или в новый день UTC. Активированные аккаунты хотя бы раз сохранили список. Последний визит
+      показан за 30 дней.
+    </p>
+  </main>
+  <script>
+    const key = location.hash.slice(1),
+      $ = (q) => document.querySelector(q)
+    history.replaceState(null, '', location.pathname)
+    const date = (t) => (t ? new Date(t).toLocaleDateString('ru', { timeZone: 'UTC' }) : '—')
+    function add(node, tag, text) {
+      const item = document.createElement(tag)
+      item.textContent = text
+      node.append(item)
+      return item
+    }
+    let page = 0
+    async function load(n) {
+      try {
+        const res = await fetch('/api', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-remiby': '1' },
+          body: JSON.stringify({ op: 'report', key, page: n }),
+          cache: 'no-store'
+        })
+        if (!res.ok) throw Error()
+        const { stats, users, history: series } = await res.json()
+        page = n
+        $('#status').textContent = 'Обновлено ' + new Date().toLocaleString('ru')
+        $('main').hidden = false
+        $('#cards').replaceChildren()
+        for (const [label, value] of Object.entries({
+          Всего: stats.total,
+          Google: stats.registered,
+          'По коду': stats.total - stats.registered,
+          'Новые за 7 дней': stats.new7,
+          Активировали: stats.activated,
+          Сегодня: stats.dau,
+          'За 7 дней': stats.wau,
+          'За 30 дней': stats.mau,
+          'Визитов за 30 дней': stats.visits,
+          'Визитов на аккаунт': stats.mau ? (stats.visits / stats.mau).toFixed(1) : '—'
+        }))
+          add(add($('#cards'), 'section', label), 'b', value)
+        $('#bars').replaceChildren()
+        for (let d = 13; d >= 0; d--) {
+          const day = new Date(Date.now() - 86400000 * d).toISOString().slice(0, 10)
+          const count = series.find((r) => r.day === day)?.people || 0
+          const bar = add($('#bars'), 'div', count)
+          add(bar, 'i', '').style.height =
+            2 + (count * 90) / Math.max(1, ...series.map((r) => r.people)) + 'px'
+          add(bar, 'small', day.slice(5).split('-').reverse().join('.'))
+        }
+        $('tbody').replaceChildren()
+        for (const u of users) {
+          const tr = add($('tbody'), 'tr', '')
+          for (const value of [
+            u.email || (u.registered ? 'Google' : 'По коду'),
+            date(u.created),
+            date(u.last_seen),
+            u.days,
+            u.visits
+          ])
+            add(tr, 'td', value)
+        }
+        $('#prev').disabled = !page
+        $('#next').disabled = (page + 1) * 50 >= stats.total
+      } catch {
+        $('#status').textContent = 'Нет доступа или соединения'
+      }
+    }
+    $('#prev').onclick = () => load(page - 1)
+    $('#next').onclick = () => load(page + 1)
+    $('#update').onclick = () => load(page)
+    if (key) load(0)
+  </script>
+</html>

@@ -72,6 +72,7 @@ function activateAccount(status) {
     localStorage.setItem(accountKey, account)
     localStorage.setItem('remiby.1', JSON.stringify({ ...local, tasks: [], goods: [] }))
   } else localStorage.setItem(accountKey, account)
+  sessionStorage.setItem('remiby.openSync', '1')
   if (status.hasList && !family) location.replace('/family#own')
   else location.reload()
 }
@@ -123,6 +124,7 @@ function syncPersonal() {
     : exchangePersonal()
   pendingSync = exchange
     .then((clean) => {
+      if (clean) localStorage.setItem(personalCacheKey + '.at', String(Date.now()))
       lastSyncError = ''
       if (!clean || !document.hidden) schedulePersonalSync(clean ? 90000 : 5000)
       return clean
@@ -144,13 +146,26 @@ function syncPersonal() {
     })
   return pendingSync
 }
+function countVisit() {
+  if (document.hidden || !navigator.onLine) return
+  const key = personalCacheKey + '.visit',
+    now = Date.now()
+  if (now - Number(localStorage.getItem(key) || 0) < 60000) return
+  request('visit', { account: activeAccount, invite: null, space: '' })
+    .then(() => localStorage.setItem(key, String(now)))
+    .catch(() => {})
+}
 function startPersonalSync() {
   if (!activeAccount || familyOrigin !== location.origin) return
+  countVisit()
+  window.addEventListener('pointerdown', countVisit, { passive: true })
   schedulePersonalSync(0)
   window.addEventListener('online', () => schedulePersonalSync(0))
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) schedulePersonalSync(0)
-    else if (!pendingSync && !lastSyncError) {
+    if (!document.hidden) {
+      countVisit()
+      schedulePersonalSync(0)
+    } else if (!pendingSync && !lastSyncError) {
       const cp = localStorage.getItem(personalCacheKey + '.base')
       if (cp && sameRows(JSON.parse(cp).data, personalRows(family ? personal : db)))
         clearTimeout(personalTimer)
@@ -193,33 +208,27 @@ async function googleAccess() {
   }
   if (!root.isConnected) return
   root.removeAttribute('aria-busy')
-  if (!state?.client) {
-    root.innerHTML =
-      '<details class="googleInfo"><summary>' +
-      ru('Синхронизация', 'Sync') +
-      '<span>' +
-      ru(state ? 'Скоро' : 'Нет сети', state ? 'Soon' : 'Offline') +
-      '</span></summary><small>' +
-      ru(
-        'Без входа личные записи хранятся в этом браузере.',
-        'Without sign-in, personal entries stay in this browser.'
-      ) +
-      '</small></details>'
+  deviceControls(root, state)
+  if (
+    !state?.client ||
+    state.linked ||
+    navigator.userAgent.includes('RemibyAndroid/') ||
+    (state.subject && state.subject !== activeAccount)
+  )
     return
-  }
   const warn = document.createElement('small')
   warn.setAttribute('role', 'alert')
   root.append(warn)
   const error = () => {
     warn.textContent = ru('Не удалось подключиться. Попробуйте ещё раз.', 'Could not connect. Try again.')
   }
-  if (!state.subject || state.subject !== activeAccount) {
+  if (!state.subject) {
     const slot = document.createElement('div')
     root.prepend(slot)
     const hint = document.createElement('small')
     hint.textContent = ru(
-      'При входе личные записи с устройства сохранятся в облаке Remiby.',
-      'Signing in saves personal entries from this device to Remiby cloud.'
+      'Google передаст почту Remiby для учёта аккаунта.',
+      'Google shares your email with Remiby for account records.'
     )
     slot.after(hint)
     try {
@@ -296,4 +305,224 @@ async function googleAccess() {
       error()
     }
   }
+}
+
+function deviceControls(root, state) {
+  const el = (tag, text = '', parent = root) => {
+    const node = document.createElement(tag)
+    node.textContent = text
+    parent.append(node)
+    return node
+  }
+  const msg = el('small')
+  msg.setAttribute('role', 'status')
+  function button(label, run, parent = root) {
+    const btn = el('button', label, parent)
+    btn.type = 'button'
+    btn.onclick = async () => {
+      if (btn.disabled) return
+      btn.disabled = true
+      msg.textContent = ''
+      try {
+        await run(btn)
+      } catch (e) {
+        msg.textContent =
+          e.message === '403'
+            ? ru('Код неверный или истёк', 'Invalid or expired code')
+            : e.message === '429'
+              ? ru('Повторите через 10 минут', 'Try again in 10 minutes')
+              : ru('Не удалось подключиться', 'Connection failed')
+      } finally {
+        btn.disabled = false
+      }
+    }
+    return btn
+  }
+  if (!state) {
+    button(ru('Повторить подключение', 'Retry connection'), () => {
+      root.replaceChildren()
+      return googleAccess()
+    })
+    return
+  }
+  if (state.subject && state.subject !== activeAccount) {
+    button(ru('Продолжить синхронизацию', 'Resume sync'), () => activateAccount(state))
+    return
+  }
+  if (!state.subject) {
+    if (activeAccount?.startsWith('sync:')) {
+      el('small', ru('Сеанс истёк. Записи остались здесь.', 'Session expired. Entries remain here.'))
+      button(ru('Оставить на устройстве', 'Keep on this device'), () => returnToLocal())
+      return
+    }
+    if (activeAccount) return
+    const start = button(ru('Включить синхронизацию', 'Enable sync'), async () => {
+      if (dirty) return (msg.textContent = ru('Идёт сохранение', 'Saving changes'))
+      activateAccount(await request('startSync'))
+    })
+    start.className = 'primary wide'
+    const link = el('details')
+    el('summary', ru('Ввести код с другого устройства', 'Enter code from another device'), link)
+    const input = el('input', '', link)
+    input.placeholder = 'XXXX-XXXX-XXXX-XXXX'
+    input.autocapitalize = 'characters'
+    input.autocomplete = 'off'
+    input.spellcheck = false
+    input.maxLength = 24
+    input.setAttribute('aria-label', ru('Код подключения', 'Pairing code'))
+    button(
+      ru('Объединить записи', 'Merge entries'),
+      async () => {
+        if (dirty) return (msg.textContent = ru('Идёт сохранение', 'Saving changes'))
+        if (input.value.replace(/[\s-]/g, '').length !== 16)
+          return (msg.textContent = ru('Введите 16 символов', 'Enter 16 characters'))
+        activateAccount(await request('pair', { code: input.value }))
+      },
+      link
+    )
+    el(
+      'small',
+      ru(
+        'Личные записи сохранятся в облаке Remiby. Учитываем частоту визитов.',
+        'Remiby stores personal entries in the cloud and counts visits.'
+      )
+    )
+    return
+  }
+  const tools = el('details')
+  tools.className = 'syncTools'
+  el('summary', ru('Синхронизация', 'Sync'), tools)
+  const check = el('small', '', tools)
+  function update() {
+    const time = localStorage.getItem(personalCacheKey + '.at')
+    check.textContent = !navigator.onLine
+      ? ru('Нет сети', 'Offline')
+      : lastSyncError
+        ? ru('Есть несохранённые изменения', 'Pending changes')
+        : time
+          ? ru('Обновлено · ', 'Updated · ') +
+            new Date(Number(time)).toLocaleString(locale(), {
+              day: 'numeric',
+              month: 'short',
+              hour: '2-digit',
+              minute: '2-digit'
+            })
+          : ru('Подключено', 'Connected')
+  }
+  tools.open = true
+  tools.ontoggle = update
+  update()
+  button(
+    ru('Обновить сейчас', 'Sync now'),
+    async () => {
+      await syncPersonal()
+      update()
+    },
+    tools
+  )
+  const out = el('div', '', tools)
+  if (state.primary)
+    button(
+      ru('Подключить устройство', 'Link a device'),
+      async () => {
+        if (!(await syncPersonal())) return update()
+        const { code } = await request('makeCode')
+        out.replaceChildren()
+        const shown = el('code', code.match(/.{4}/g).join('-'), out)
+        el(
+          'small',
+          ru(
+            'Введите в настройках своего второго устройства в течение 5 минут. Код открывает личные записи.',
+            'Enter in Settings on your second device within 5 minutes. Grants access to personal entries.'
+          ),
+          out
+        )
+        button(
+          ru('Скопировать', 'Copy'),
+          async (btn) => {
+            try {
+              await navigator.clipboard.writeText(shown.textContent)
+              btn.textContent = ru('Скопировано', 'Copied')
+            } catch {
+              const r = document.createRange()
+              r.selectNodeContents(shown)
+              getSelection().removeAllRanges()
+              getSelection().addRange(r)
+            }
+          },
+          out
+        )
+        setTimeout(() => {
+          if (shown.isConnected) out.replaceChildren()
+        }, 300000)
+      },
+      tools
+    )
+  tools.append(out)
+  const more = el('details', '', tools)
+  el('summary', ru('Управление доступом', 'Manage access'), more)
+  if (state.primary)
+    button(
+      ru('Отвязать другие устройства по коду', 'Revoke other paired devices'),
+      async () => {
+        if (
+          !confirm(
+            ru(
+              'Отключить другие устройства? Локальные копии останутся на них.',
+              'Disconnect other paired devices? Local copies will remain.'
+            )
+          )
+        )
+          return
+        await request('disconnectOthers')
+        out.replaceChildren()
+        msg.textContent = ru('Устройства отвязаны', 'Devices disconnected')
+      },
+      more
+    )
+  if (state.linked && state.primary)
+    button(
+      ru('Удалить облачную копию', 'Delete cloud copy'),
+      async () => {
+        if (
+          !confirm(
+            ru(
+              'Удалить личные записи из облака и отключить все устройства? Локальные копии сохранятся.',
+              'Delete cloud data and unlink all devices? Local copies will remain.'
+            )
+          )
+        )
+          return
+        await request('deleteSync')
+        returnToLocal()
+      },
+      more
+    )
+  if (state.linked && !state.primary)
+    button(
+      ru('Отключить синхронизацию', 'Disable sync'),
+      async () => {
+        if (
+          !confirm(
+            ru(
+              'Записи останутся на этом устройстве. Для возврата в облако нужен код с другого подключённого устройства.',
+              'Keep a local copy? Reconnecting requires another linked device.'
+            )
+          )
+        )
+          return
+        if (!(await syncPersonal())) return update()
+        await request('detach')
+        returnToLocal()
+      },
+      more
+    )
+}
+function returnToLocal() {
+  const local = family ? personal : db
+  const other = JSON.parse(localStorage.getItem('remiby.1') || '{"tasks":[],"goods":[]}')
+  const rows = restoreRows(local, { version: 1, ...personalRows(other) })
+  localStorage.setItem('remiby.1', JSON.stringify({ ...local, ...rows }))
+  localStorage.removeItem(accountKey)
+  location.reload()
 }
