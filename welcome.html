@@ -10,7 +10,7 @@
 <link rel="icon" href="./192.png">
 <link rel="manifest" href="./app.webmanifest">
 <style>
-:root{--lime:#7ff759;--contrast:#191c28}
+:root{--lime:#7ff759;--outline:#28662b}
 *{box-sizing:border-box}body{margin:0;background:#fafaf7;color:#171923;font:16px/1.45 system-ui,sans-serif}
 main,header,footer{width:min(1192px,91%);margin:auto}
 header,footer,.brand,.actions,.controls,.tabs,a,button{display:flex;align-items:center}
@@ -84,10 +84,10 @@ h1{overflow-wrap:anywhere;text-wrap:balance}
 @media(max-width:425px){header a{padding:0 10px}header a svg{display:none}.language{margin-right:2px;padding:7px}.actions a{padding-inline:10px;flex:1 1 135px;font-size:14px}h1{font-size:clamp(38px,11vw,48px)}.brand{font-size:19px}.brand img{width:30px;height:30px}}
 html[lang=ru] h1{font-size:min(4.55vw,61px);line-height:1.09}
 @media(max-width:780px){html[lang=ru] h1{font-size:min(10vw,56px)}}
-em,.note{background:var(--contrast);border-radius:.28em;padding:.02em .18em .07em}
+em,.note{paint-order:stroke fill;-webkit-text-stroke:1.6px var(--outline)}
 h1,html[lang=ru] h1{line-height:1.27}
-.note{padding:7px 15px 10px;border-radius:12px}
-.note:after{top:auto;bottom:5px;left:7%;width:86%;height:3px;border-width:2px}
+.note{-webkit-text-stroke-width:1.2px}
+.note:after{top:calc(100% + 2px);border-width:2px}
 </style>
 </head>
 <body>
@@ -95,7 +95,7 @@ h1,html[lang=ru] h1{line-height:1.27}
 <main>
 <section class="hero">
 <div class="copy">
-<h1>Говорите <span>Remiby</span><br>всё <em>Спланируют</em></h1>
+<h1>Говорите <span>Remiby</span><br>всё <em>Спланирует</em></h1>
 <p>Продиктуйте дела и покупки одной фразой. Проверьте готовый план и поделитесь им с близкими.</p>
 <div class="actions">
 <a class="primary" id="install" download="Remiby.apk" href="./Remiby.apk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 4 2 3m12-3-2 3"/><path fill="currentColor" stroke="none" d="M1 17a11 11 0 0 1 22 0z"/><g fill="#3146e7" stroke="none"><circle cx="7" cy="13" r="1.25"/><circle cx="17" cy="13" r="1.25"/></g></svg>Скачать APK</a>
@@ -124,7 +124,7 @@ const t=L10N.site,word=L10N.word
 $('.language span').textContent=L10N.lang.toUpperCase()
 L10N.bind($('.language select'))
 const headline={
- ru:['Говорите Remiby','всё Спланируют'],en:['Tell Remiby','It’ll plan everything'],uk:['Скажіть Remiby','Усе спланує'],es:['Díselo a Remiby','Lo planifica todo'],fr:['Parlez à Remiby','Tout sera planifié'],de:['Sag’s Remiby','Alles wird geplant'],pt:['Fale com Remiby','Tudo será planejado'],it:['Dillo a Remiby','Pensa a tutto'],pl:['Powiedz Remiby','Wszystko zaplanuje'],tr:['Remiby’ye söyle','Her şeyi planlar'],zh:['告诉 Remiby','一切安排妥当'],ja:['Remiby に話すだけ','すべて計画します'],ko:['Remiby에게 말하세요','모두 계획해 드려요']
+ ru:['Говорите Remiby','всё Спланирует'],en:['Tell Remiby','It’ll plan everything'],uk:['Скажіть Remiby','Усе спланує'],es:['Díselo a Remiby','Lo planifica todo'],fr:['Parlez à Remiby','Tout sera planifié'],de:['Sag’s Remiby','Alles wird geplant'],pt:['Fale com Remiby','Tudo será planejado'],it:['Dillo a Remiby','Pensa a tutto'],pl:['Powiedz Remiby','Wszystko zaplanuje'],tr:['Remiby’ye söyle','Her şeyi planlar'],zh:['告诉 Remiby','一切安排妥当'],ja:['Remiby に話すだけ','すべて計画します'],ko:['Remiby에게 말하세요','모두 계획해 드려요']
 }[L10N.lang]
 document.title='Remiby · '+headline.join(' — ')
 $('meta[name="description"]').content=t[3]
