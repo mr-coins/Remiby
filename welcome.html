@@ -31,18 +31,20 @@ em{color:#364bea;font-style:normal}
 .actions>*{padding:0 23px;height:58px;border-radius:18px;letter-spacing:-.025em}
 .primary{background:#3146e7;color:white;box-shadow:0 6px 16px #3748fc23}
 .secondary{background:#eceef2}
-.note{font-size:14px;color:#666c7c;margin-top:16px}
+.note{display:inline-block;position:relative;font-size:16px;color:#08784c;font-weight:750;margin-top:18px}.note:after{content:"";position:absolute;left:-2%;top:100%;width:104%;height:9px;border-top:3px solid #39b978;border-radius:55% 75% 0 0;transform:rotate(-1deg);clip-path:inset(0)}@media(prefers-reduced-motion:no-preference){.note:after{animation:ink .78s .38s both ease-out}@keyframes ink{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}}
 .stage{position:relative;isolation:isolate;overflow:hidden;background:radial-gradient(ellipse at 85% 10%,#dffade,transparent 54%),linear-gradient(140deg,#e1edff,#b9c5ff);border-radius:40px;padding:36px 0 14px}
 .stage:before,.stage:after{content:'';position:absolute;width:104%;aspect-ratio:1;top:44%;left:50%;transform:translate(-50%,-50%);border-radius:50%;border:1px solid #ffffff9c;z-index:-1}
 .stage:after{width:80%}
 .phone{position:relative;margin:auto;background:#eff1f5;width:304px;height:554px;border:6px solid #191c28;border-radius:38px;box-shadow:0 0 0 2px #777e93,0 22px 45px -12px #23327966;overflow:hidden}
-iframe{position:absolute;width:375px;height:696px;border:0;transform-origin:top left;transform:scale(.779);pointer-events:none}
-.controls{margin:19px auto 0;max-width:365px;padding:0 12px}
-.controls button{width:44px;background:#ffffffab;border-radius:50%}
-#caption{font-size:15px;font-weight:650}
-.tabs{margin:0 auto;justify-content:center;gap:8px}
-.tabs i{width:5px;height:5px;border-radius:10px;background:#777e9a6b}
-.tabs i.on{background:#1b2340;width:15px}
+.screen{position:absolute;inset:0;overflow:hidden;border-radius:32px;clip-path:inset(0 round 32px);isolation:isolate;-webkit-mask-image:linear-gradient(white,white)}
+iframe{display:block;width:375px;height:696px;border:0;transform-origin:top left;transform:scale(.779);pointer-events:none;border-radius:41px;clip-path:inset(0 round 41px)}
+.controls{margin:15px auto 0;max-width:330px;padding:0 12px;gap:12px}
+.controls button{width:44px;flex:none;background:#ffffffb8;border-radius:50%}
+#caption{font-size:15px;font-weight:650;flex:1;text-align:center}
+#toggle svg{fill:currentColor;stroke:none}
+#progress{height:4px;display:flex;gap:3px;width:64px}
+#progress i{flex:1;background:#19245b33;border-radius:6px}
+#progress i.on{background:#3146e7}
 .features{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:54px}
 article{border:1px solid #e7e8ec;border-radius:26px;padding:28px;background:white}
 article svg{color:#364bea;width:28px;height:28px;margin-bottom:20px}
@@ -56,12 +58,12 @@ dialog button{width:100%;margin-top:22px;border-radius:14px}
 header{height:74px}.brand{font-size:22px}.brand img{width:36px;height:36px;border-radius:11px}
 header a{padding:0 14px;font-size:13px}.hero{display:block;margin:8px 0 20px}
 .copy{text-align:center;padding:24px 0 30px}.copy p{margin:18px auto 23px;font-size:17px;max-width:390px}
-h1{font-size:clamp(42px,11.4vw,62px)}.actions{justify-content:center;gap:8px}.actions>*{height:53px;font-size:15px;padding:0 16px;border-radius:16px}
-.note{margin-top:12px;font-size:13px}.stage{border-radius:28px;padding-top:26px}.features{grid-template-columns:1fr;margin-bottom:28px}
+h1{font-size:clamp(42px,11.4vw,62px)}.actions{justify-content:center;gap:8px}.actions>*{height:53px;font-size:15px;padding:0 13px;border-radius:16px}
+.note{margin-top:15px;font-size:15px}.stage{border-radius:28px;padding-top:26px}.features{grid-template-columns:1fr;margin-bottom:28px}
 article{padding:22px 20px 22px 65px;position:relative;border-radius:21px}article svg{position:absolute;left:20px;top:21px;width:24px}
 h2{font-size:20px}article p{font-size:15px;margin-top:5px}footer{font-size:13px}
 }
-@media(max-width:355px){.phone{width:268px;height:486px}iframe{transform:scale(.683)}.actions>*{font-size:14px;padding:0 12px}.actions svg{display:none}}
+@media(max-width:355px){.phone{width:268px;height:486px}iframe{transform:scale(.683);clip-path:inset(0 round 47px)}.actions>*{font-size:14px;padding:0 12px}.actions svg{display:none}}
 </style>
 </head>
 <body>
@@ -69,16 +71,16 @@ h2{font-size:20px}article p{font-size:15px;margin-top:5px}footer{font-size:13px}
 <main>
 <section class="hero">
 <div class="copy">
-<h1>Скажите вслух.<br><em>Remiby<br>запомнит.</em></h1>
+<h1>Говорите.<br><em>Рэмни всё<br>запомнит.</em></h1>
 <p>Продиктуйте дела и покупки одной фразой. Проверьте готовый план и поделитесь им с близкими.</p>
 <div class="actions">
-<button class="primary" id="install"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>Установить</button>
+<a class="primary" id="install" download="Remiby.apk" href="./Remiby.apk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 4 2 3m12-3-2 3"/><path fill="currentColor" stroke="none" d="M1 17a11 11 0 0 1 22 0z"/><g fill="#3146e7" stroke="none"><circle cx="7" cy="13" r="1.25"/><circle cx="17" cy="13" r="1.25"/></g></svg>Скачать APK</a>
 <a class="secondary" href="./">В браузере <svg viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></a>
-</div><div class="note">Бесплатно · Без регистрации</div>
+</div><div class="note">Бесплатно, без регистрации</div>
 </div>
 <div class="stage" role="region" aria-label="Экраны приложения">
-<div class="phone"><iframe title="Пример экрана Remiby" sandbox="allow-scripts" tabindex="-1" inert src="./example"></iframe></div>
-<div class="controls"><button aria-label="Предыдущий экран" id="prev"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button><div><div id="caption" aria-live="polite">Мой день</div><div class="tabs" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i></div></div><button aria-label="Следующий экран" id="next"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button></div>
+<div class="phone"><div class="screen"><iframe title="Как одна фраза превращается в напоминание и покупки" sandbox="allow-scripts" allow="microphone 'none'; camera 'none'; autoplay 'none'" tabindex="-1" inert src="./example"></iframe></div></div>
+<div class="controls"><div id="progress" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i><i></i></div><div id="caption">Мой день</div><button id="toggle" aria-label="Пауза"><svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zm8 0h4v16h-4z"/></svg></button></div>
 </div>
 </section>
 <section class="features" aria-label="Возможности">
@@ -88,39 +90,26 @@ h2{font-size:20px}article p{font-size:15px;margin-top:5px}footer{font-size:13px}
 </section>
 </main>
 <footer>Remiby<a href="./">Открыть приложение ↗</a></footer>
-<dialog><h2>Установить Remiby</h2><p></p><form method="dialog"><button class="primary">Понятно</button></form></dialog>
+
 <script>
 const $=q=>document.querySelector(q)
-const screens=[['Мой день',''],['AI-план','ai'],['Напоминание','remind'],['Покупки','buy']]
-let pos=0,offer,start
-function change(step){
- pos=(pos+step+screens.length)%screens.length
- const [title,hash]=screens[pos]
- const old=$('iframe'),frame=old.cloneNode(false)
- frame.src='./example'+(hash?'#'+hash:'')
- frame.title=title
- old.replaceWith(frame)
- $('#caption').textContent=title
- document.querySelectorAll('.tabs i').forEach((dot,i)=>dot.classList.toggle('on',i===pos))
+let visible=false,play=!matchMedia('(prefers-reduced-motion: reduce)').matches
+const frame=$('iframe')
+function playback(){
+ frame.contentWindow.postMessage({demo:'playback',play:play&&visible&&!document.hidden},'*')
+ $('#toggle').setAttribute('aria-label',play?'Пауза':'Смотреть')
+ $('#toggle path').setAttribute('d',play?'M6 4h4v16H6zm8 0h4v16h-4z':'M6 3v18l15-9z')
 }
-$('#prev').onclick=()=>change(-1)
-$('#next').onclick=()=>change(1)
-$('.phone').style.touchAction='pan-y'
-$('.phone').onpointerdown=e=>{start=e.clientX;e.currentTarget.setPointerCapture(e.pointerId)}
-$('.phone').onpointerup=e=>{if(Math.abs(e.clientX-start)>42)change(e.clientX<start?1:-1)}
-const installed=()=>{ $('#install').hidden=true;$('#install').style.display='none';$('.secondary').textContent='Открыть Remiby' }
-if(matchMedia('(display-mode: standalone)').matches||navigator.standalone)installed()
-addEventListener('beforeinstallprompt',e=>{e.preventDefault();offer=e})
-addEventListener('appinstalled',installed)
+$('#toggle').onclick=()=>{play=!play;playback()}
+frame.onload=playback
+document.addEventListener('visibilitychange',playback)
+addEventListener('message',e=>{
+ if(e.source!==frame.contentWindow||e.data?.demo!=='remiby')return
+ $('#caption').textContent=e.data.text
+ document.querySelectorAll('#progress i').forEach((bar,i)=>bar.classList.toggle('on',i<=e.data.step))
+ playback()
+})
+new IntersectionObserver(([item])=>{visible=item.isIntersecting;playback()},{threshold:.18}).observe(frame)
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{})
-$('#install').onclick=async()=>{
- if(offer){
-  const action=offer;offer=null
-  try{await action.prompt();await action.userChoice;return}catch{}
- }
- const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)
- $('dialog p').textContent=ios?'Откройте страницу в Safari. Нажмите «Поделиться» → «На экран Домой» → «Добавить».':/Android/.test(navigator.userAgent)?'Откройте страницу в Chrome. В меню ⋮ выберите «Добавить на главный экран» → «Установить».':'В Chrome или Edge нажмите значок установки в адресной строке. Если его нет, откройте Remiby в браузере.'
- $('dialog').showModal()
-}
 </script>
 </body></html>

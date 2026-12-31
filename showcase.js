@@ -1,23 +1,116 @@
-// Bundled only into the isolated, read-only storefront preview.
-const tomorrow = (hour, minute = 0) => {
-  const d = new Date()
-  d.setDate(d.getDate() + 1)
-  return d.setHours(hour,minute,0,0)
+// Storefront only. No audio, requests or persistent data.
+const tomorrow = (hour,minute=0) => {
+  const date = new Date()
+  date.setDate(date.getDate()+1)
+  return date.setHours(hour,minute,0,0)
 }
-const tasks = ['Плавание', 'Позвонить маме', 'Забрать посылку'].map((name,i)=>({
-  id:crypto.randomUUID(),name,at:tomorrow([8,13,18][i],i===0?30:0),done:false,priority:i===1?1:0
-}))
-const goods = ['Молоко','Авокадо','Хлеб','Батарейки'].map((name,i)=>({
-  id:crypto.randomUUID(),name,qty:['1 л','2 шт','','4 шт'][i],done:false,priority:0
-}))
-const demo = new Map([['remiby.1',JSON.stringify({tasks,goods,muted:true})]])
+const make = (name,fields) => ({id:crypto.randomUUID(),name,done:false,priority:0,...fields})
+const initial = {
+  tasks:[make('Плавание',{at:tomorrow(8,30)}),make('Забрать посылку',{at:tomorrow(18)})],
+  goods:[make('Хлеб',{qty:''})],muted:true
+}
+const demo = new Map([['remiby.1',JSON.stringify(initial)]])
 const memory = {getItem:k=>demo.get(k)??null,setItem:(k,v)=>demo.set(k,v),removeItem:k=>demo.delete(k)}
-function displayExample() {
-  if(location.hash==='#buy') buyModal()
-  if(location.hash==='#remind') edit(null)
-  if(location.hash==='#ai') reviewPlan([
-    {...seed('reminder'), name:'Позвонить маме',at:tomorrow(13)},
-    {...seed('good'),name:'Молоко',qty:'1 л'},
-    {...seed('good'),name:'Авокадо',qty:'2 шт'}
-  ],null,'Завтра в час позвонить маме, купить литр молока и два авокадо')
+function displayExample(){
+  const call = make('Позвонить маме',{at:tomorrow(13)})
+  const milk = make('Молоко',{qty:'1 л'})
+  const fruit = make('Авокадо',{qty:'2 шт'})
+  const phrase = 'Завтра в час позвонить маме, купить литр молока и два авокадо'
+  const row = item => document.querySelector('[data-id="'+item.id+'"]')
+  const css = document.createElement('style')
+  css.textContent = `*{scrollbar-width:none;outline:none!important}*::-webkit-scrollbar{display:none}
+    dialog::backdrop{backdrop-filter:none!important;background:rgba(20,26,51,.32)!important}
+    #thought{font-size:21px!important;line-height:1.36!important}
+    #planStatus{color:#4251d8;font-weight:600}
+    .meter{display:inline-flex;gap:3px;height:22px;align-items:center;margin-right:10px}
+    .meter i{background:currentColor;border-radius:5px;height:20px;width:3px;animation:meter .47s ease-in-out infinite alternate}
+    @keyframes meter{from{transform:scaleY(.17)}to{transform:scaleY(1)}}`
+  document.head.append(css)
+  const send = (text,step) => parent.postMessage({demo:'remiby',text,step},'*')
+  const pop = (el,delay=0) => el?.animate([
+    {opacity:0,transform:'translateY(15px) scale(.96)',background:'#dce4ff'},
+    {opacity:1,transform:'translateY(0) scale(1)',background:'transparent'}
+  ],{duration:580,delay,fill:'backwards',easing:'cubic-bezier(.2,.8,.2,1)'})
+  function tap(el){
+    if(!el)return
+    const dot = document.createElement('span')
+    const box=el.getBoundingClientRect(), host=dialog.open?dialog:document.body
+    const origin=dialog.open?dialog.getBoundingClientRect():{x:0,y:0}
+    dot.style.cssText='position:absolute;z-index:5000;pointer-events:none;width:34px;height:34px;border:3px solid white;background:#5367ffab;box-shadow:0 0 0 8px #7181ff40;border-radius:50%;left:'+(box.x+box.width/2-origin.x-17)+'px;top:'+(box.y+box.height/2-origin.y-17)+'px'
+    host.append(dot)
+    dot.animate([{opacity:0,transform:'scale(1.4)'},{opacity:1,transform:'scale(.8)',offset:.42},{opacity:0,transform:'scale(1.25)'}],{duration:460}).onfinish=()=>dot.remove()
+  }
+  const events=[]
+  const at=(t,fn)=>events.push([t,fn])
+  at(0,()=>{db=structuredClone(initial);render();send('Мой день',0)})
+  at(950,()=>tap($('#plan')))
+  at(1360,()=>{
+    openPlan(' ')
+    $('#thought').value=''
+    $('#dictate').hidden=false
+    pop(content)
+    send('Планы голосом',1)
+  })
+  at(2010,()=>tap($('#dictate')))
+  at(2420,()=>{
+    $('#dictate').setAttribute('aria-pressed','true')
+    $('#dictate').innerHTML='<span class="meter">'+Array.from({length:13},(_,i)=>'<i style="animation-delay:-'+(i*173%900)+'ms"></i>').join('')+'</span>Стоп'
+    $('#planStatus').textContent='Слушаю…'
+  })
+  const words=phrase.split(' ')
+  words.forEach((word,i)=>at(2600+i*265,()=>{$('#thought').value=words.slice(0,i+1).join(' ')}))
+  at(5720,()=>tap($('#dictate')))
+  at(6120,()=>{
+    $('#dictate').setAttribute('aria-pressed','false')
+    $('#dictate').innerHTML=voiceGlyph+'Надиктовать'
+    $('#planStatus').textContent='Проверьте текст и отправьте'
+    $('#analyze').disabled=false
+  })
+  at(6550,()=>tap($('#analyze')))
+  at(6980,()=>{
+    reviewPlan([call,milk,fruit].map(item=>({...seed(item.at?'reminder':'good'),...item})),null,phrase)
+    Array.from($('#drafts').children).forEach((el,i)=>pop(el,i*170))
+    send('Одна фраза — три записи',2)
+  })
+  at(8860,()=>tap($('#keep')))
+  at(9280,()=>{
+    dialog.close()
+    db.tasks.push(call)
+    db.goods.unshift(milk,fruit)
+    render()
+    ;[call,milk,fruit].forEach((item,i)=>pop(row(item),i*210))
+    send('Всё по спискам',3)
+  })
+  at(11150,()=>tap(row(milk)?.querySelector('[data-check]')))
+  at(11500,()=>{
+    const el=row(milk)
+    if(!el)return
+    el.querySelector('[data-check]').textContent='✓'
+    el.style.background='#d3f8e6'
+    el.animate([{opacity:1},{opacity:0,transform:'translateX(52px)'}],{delay:320,duration:320,fill:'forwards'})
+    send('Молоко куплено',4)
+  })
+  at(12150,()=>{
+    db.goods=db.goods.filter(item=>item!==milk)
+    render()
+    pop(row(fruit))
+  })
+  at(13400,()=>document.querySelector('main').animate([{opacity:1},{opacity:.18},{opacity:1}],{duration:620}))
+  let playing=false,elapsed=0,previous=0,index=0,handle
+  function frame(now){
+    elapsed+=previous?Math.min(80,now-previous):0
+    previous=now
+    if(elapsed>=13710){elapsed=0;index=0}
+    while(index<events.length&&events[index][0]<=elapsed)events[index++][1]()
+    handle=requestAnimationFrame(frame)
+  }
+  addEventListener('message',e=>{
+    if(e.source!==parent||e.data?.demo!=='playback'||playing===e.data.play)return
+    playing=e.data.play
+    previous=0
+    document.getAnimations().forEach(a=>playing?a.play():a.pause())
+    if(playing)handle=requestAnimationFrame(frame)
+    else cancelAnimationFrame(handle)
+  })
+  send('Мой день',0)
 }

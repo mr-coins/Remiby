@@ -52,9 +52,10 @@ ${bundle}
 ;(${demo.slice(demo.indexOf('function displayExample'))})()
 })(memory,memory,{pushState(){},replaceState(){},back(){},go(){}},{onLine:false},()=>0)
 })()`
-write('example-'+version+'.js', minify(isolated,'js'))
+write('example-motion-'+version+'.js', minify(isolated,'js'))
 write('example.html',page
   .replace(/<script>[\s\S]*?<\/script>/,'')
   .replace('<link rel="manifest" href="app.webmanifest">','<meta name="robots" content="noindex"><meta http-equiv="Content-Security-Policy" content="connect-src \'none\';worker-src \'none\';form-action \'none\'">')
-  .replace(script+'.js','example-'+version+'.js'))
-for (const file of ['welcome.html','remiby.png']) copyFileSync(file,'dist/'+file)
+  .replace(script+'.js','example-motion-'+version+'.js'))
+if(!process.argv.includes('--android')) copyFileSync('Remiby.apk','dist/Remiby.apk')
+for (const file of ['welcome.html','remiby.png','_headers']) copyFileSync(file,'dist/'+file)

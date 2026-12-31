@@ -904,3 +904,5 @@ body[data-list-tone="5"] { --group-ink:#258797 }
 .accountSession { justify-content:space-between; font-size:14px }
 #googleAccess small { color:var(--dim); line-height:1.4 }
 #googleAccess small:empty { display:none }
+
+.androidApp #install{display:none!important}
