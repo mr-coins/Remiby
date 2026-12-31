@@ -831,7 +831,7 @@ body[data-list-tone="5"] { --group-ink:#258797 }
 .preferences,.profileBlock,.sharingBlock,#quickProfile,#googleAccess { min-width:0; max-width:100% }
 .preferences { grid-template-columns:minmax(0,1fr) }
 .profileBlock h3,.sharingBlock h3 { margin:0 0 12px; font-size:16px; font-weight:650; letter-spacing:-.3px }
-.profileLine,.driveLine { display:flex; align-items:center; gap:12px }
+.profileLine,.accountSession { display:flex; align-items:center; gap:12px }
 .profileLine .currentFace,.currentFace svg { width:48px; height:48px; display:block; flex:none }
 .profileLine input { flex:1; min-width:0; margin:0; padding:12px }
 .roleStrip { display:flex; overflow-x:auto; scroll-snap-type:x proximity; gap:5px; padding:12px 0 2px; scrollbar-width:none; overscroll-behavior-inline:contain }
@@ -846,7 +846,7 @@ body[data-list-tone="5"] { --group-ink:#258797 }
 .spacePresets button { min-height:44px }
 #googleAccess:not(:empty) { display:grid; gap:10px; margin-top:12px }
 #googleAccess:empty,#quickProfile small:empty { display:none }
-#connectDrive:disabled { opacity:1; color:var(--dim) }
+
 #previewTone { color:var(--accent); background:var(--accent-bg) }
 
 
@@ -900,3 +900,7 @@ body[data-list-tone="5"] { --group-ink:#258797 }
 .schedulePanel>summary svg:last-child { width:15px; transform:rotate(90deg) }
 .schedulePanel[open]>summary svg:last-child { transform:rotate(-90deg) }
 @media(max-width:355px) { #reminders .schedulePanel>summary { gap:4px; font-size:13px } }
+
+.accountSession { justify-content:space-between; font-size:14px }
+#googleAccess small { color:var(--dim); line-height:1.4 }
+#googleAccess small:empty { display:none }

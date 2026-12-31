@@ -1,4 +1,4 @@
-const dbKey = family ? 'remiby.family.settings' : 'remiby.1',
+const dbKey = family ? 'remiby.family.settings' : personalCacheKey,
   read = () => JSON.parse(localStorage.getItem(dbKey) || '{"tasks":[],"goods":[],"sound":"system"}')
 let db = read(),
   en = db.lang === 'en',
@@ -108,7 +108,7 @@ function toast(msg, action, label = ru('Отменить', 'Undo')) {
 function commit() {
   if (family && JSON.stringify(personal) !== privateSnapshot) {
     try {
-      localStorage.setItem('remiby.1', JSON.stringify(personal))
+      localStorage.setItem(personalCacheKey, JSON.stringify(personal))
       privateSnapshot = JSON.stringify(personal)
     } catch {
       alert(ru('Не удалось сохранить на устройстве', 'Device storage full'))
@@ -132,7 +132,7 @@ function commit() {
   } catch {
     alert(ru('Не удалось сохранить. Проверьте свободное место.', 'Unable to save. Check device storage.'))
   }
-  scheduleDrive()
+  schedulePersonalSync()
   render()
 }
 const fmt = (t, o) => new Date(t).toLocaleDateString(locale(), o)
@@ -2583,7 +2583,8 @@ navigator.serviceWorker?.addEventListener('message', e => {
   )
 })
 window.onstorage = e => {
-  if (family && e.key === 'remiby.1' && e.newValue) {
+  if(e.key===accountKey && (e.newValue||'')!==activeAccount)return location.reload()
+  if (family && e.key === personalCacheKey && e.newValue) {
     personal = JSON.parse(e.newValue)
     privateSnapshot = JSON.stringify(personal)
     render()
@@ -2602,6 +2603,7 @@ document.onvisibilitychange = () => {
 }
 view()
 startFamily()
+startPersonalSync()
 if(!family && location.search==='?account')settings()
 tick()
 setInterval(tick, 2000)

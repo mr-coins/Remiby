@@ -1,3 +1,4 @@
+import {syncPrivate,privateSchema} from './private-sync.js'
 import {createPlan} from './plan-service.js'
 import {and,eq} from 'drizzle-orm'
 import {drizzle} from 'drizzle-orm/d1'
@@ -23,7 +24,7 @@ function clean(rows:any[],tasks:boolean){
 async function POST(req:Request){
  if(req.headers.get('x-remiby')!=='1'||req.headers.get('sec-fetch-site')==='cross-site')return reply({},403)
  const b=await req.json() as any
- const client=process.env.GOOGLE_CLIENT_ID||process.env.DRIVE_CLIENT_ID||''
+ const client=env.GOOGLE_CLIENT_ID||process.env.GOOGLE_CLIENT_ID||''
  const db=getDb(),guest=typeof b.invite==='string'
  const token=req.headers.get('cookie')?.match(/(?:^|; *)__Host-remiby=([a-f0-9-]+)/)?.[1]||''
  const session=(id:string)=>Response.json({ok:true},{headers:{'Cache-Control':'no-store','Set-Cookie':'__Host-remiby='+id+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age='+(id?31536000:0)}})
@@ -32,6 +33,12 @@ async function POST(req:Request){
  const subject=current?await env.DB.prepare('SELECT subject FROM google_accounts WHERE id=?').bind(current).first('subject'):null
  const hasList=!!(subject&&await env.DB.prepare('SELECT 1 FROM families WHERE owner=?').bind(current).first())
  return reply({client,subject,hasList})
+ }
+ if(b.op==='privateSync'){
+   if(!current||!token)return reply({},401)
+   const subject=await env.DB.prepare('SELECT subject FROM google_accounts WHERE id=?').bind(current).first('subject')
+   if(!subject||subject!==b.account)return reply({},403)
+   return syncPrivate(env.DB,current,b,clean)
  }
  if(b.op==='google'){
  if(!['start','login'].includes(b.action))return reply({},400)
@@ -218,6 +225,7 @@ async function POST(req:Request){
 }
 const schema=[
  ...authSchema,
+ privateSchema,
  "CREATE TABLE IF NOT EXISTS remiby_profiles(owner TEXT PRIMARY KEY,name TEXT NOT NULL,avatar INTEGER NOT NULL)",
  "CREATE TABLE IF NOT EXISTS remiby_spaces(id TEXT PRIMARY KEY,host TEXT NOT NULL,name TEXT NOT NULL COLLATE NOCASE,created INTEGER NOT NULL,UNIQUE(host,name))",
  "CREATE TABLE IF NOT EXISTS remiby_transfers(owner TEXT PRIMARY KEY,recipient TEXT NOT NULL,expires INTEGER NOT NULL)",

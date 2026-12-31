@@ -2,7 +2,10 @@ const $ = s => document.querySelector(s),
   ru = (a, b) => (en ? b : a)
 const inviteKey = 'remiby.invitation'
 const localMode = new Set()
-let personal = JSON.parse(localStorage.getItem('remiby.1') || '{"tasks":[],"goods":[]}')
+const accountKey='remiby.account'
+const activeAccount=localStorage.getItem(accountKey)||''
+const personalCacheKey=activeAccount?'remiby.user.'+activeAccount:'remiby.1'
+let personal = JSON.parse(localStorage.getItem(personalCacheKey) || '{"tasks":[],"goods":[]}')
 let privateSnapshot = JSON.stringify(personal)
 
 let selfId = 'owner',
@@ -288,11 +291,14 @@ function startFamily() {
     if (!waiting) sync()
   })
   document.addEventListener('visibilitychange', () => {
-    if (!waiting && !document.hidden) sync()
+    if (!waiting && !document.hidden) {idleDelay=10000;sync()}
   })
+  let idleDelay=10000
   const repeatSync = async () => {
+    const previous=rev
     if (!waiting && (!document.hidden || dirty)) await sync()
-    setTimeout(repeatSync, dirty ? 2500 : document.hasFocus() ? 7500 : 30000)
+    idleDelay = previous!==rev ? 10000 : Math.min(idleDelay*2,90000)
+    setTimeout(repeatSync, dirty ? 5000 : document.hasFocus() ? idleDelay : 90000)
   }
   setTimeout(repeatSync, 7000)
   window.addEventListener('beforeunload', e => {

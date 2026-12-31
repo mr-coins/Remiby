@@ -356,7 +356,7 @@ test('Search marks literal, overlapping, multiword and escaped matches', () => {
   assert.equal(highlight('Рис 2 кг', 'ри кг'), '<mark>Ри</mark>с 2 <mark>кг</mark>')
   assert.equal(highlight('<[', '['), '&lt;<mark>[</mark>')
 })
-test('Drive restores private entries without replacing local edits or sending membership data', () => {
+test('Account import restores private entries without replacing local edits or sending membership data', () => {
   const { personalRows, restoreRows } = vm.runInNewContext(
     read('storage.js') + '\n;({personalRows,restoreRows})'
   )
@@ -373,37 +373,6 @@ test('Drive restores private entries without replacing local edits or sending me
   assert.equal(restoreRows(local, saved).goods[0].name, 'Brown rice')
   assert.equal(restoreRows({ tasks: [], goods: [] }, saved).goods[0].name, 'Rice')
   assert.throws(() => restoreRows(local, { ...saved, version: 2 }))
-})
-
-test('First Google connection creates hidden backup and subsequent saves reuse it', async () => {
-  const requests = []
-  const db = { tasks: [], goods: [{ id: crypto.randomUUID(), name: 'Milk' }] }
-  const ctx = {
-    crypto,
-    URLSearchParams,
-    AbortSignal,
-    db,
-    family: false,
-    localStorage: { getItem: () => null, setItem() {} },
-    setTimeout() {},
-    clearTimeout() {},
-    fetch: async (url, opts) => {
-      requests.push({ url, opts })
-      return { ok: true, json: async () => (opts.method ? { id: 'file1' } : { files: [] }) }
-    }
-  }
-  const drive = vm.runInNewContext(
-    read('storage.js') + '\n;({connectDrive,save:()=>saveDrive(driveSession)})',
-    ctx
-  )
-  await drive.connectDrive({ access_token: 'sample', expires_in: 3600 })
-  assert.equal(requests.length, 2)
-  assert.match(requests[1].opts.body, /"parents":\["appDataFolder"\]/)
-  assert.ok(requests.every((r) => r.url.startsWith('https://www.googleapis.com/')))
-  db.goods[0].name = 'Tea'
-  await drive.save()
-  assert.equal(requests[2].opts.method, 'PATCH')
-  assert.match(requests[2].url, /files\/file1/)
 })
 
 test('Icons respect product context, language and the action in reminders', () =>
@@ -493,7 +462,7 @@ test('Spoken amounts survive shopping, decimals, packaging and editing', () =>
 
 test('Section actions preserve other scopes, completed rows and recurring schedules', () =>
   run(`
-    ${extract('finishEntry','sectionActions')}
+    ${extract('finishEntry', 'sectionActions')}
     const now=Date.now()
     const rows=Array.from({length:9},(_,id)=>({id,done:0}))
     rows[0].done=1
@@ -515,7 +484,7 @@ test('Section actions preserve other scopes, completed rows and recurring schedu
 
 test('Home keeps daily reminders and separates longer intervals by next date', () =>
   run(`
-    ${extract('homeReminders','finishEntry')}
+    ${extract('homeReminders', 'finishEntry')}
     const daily={repeat:{unit:'day',n:1}}
     const once={at:20}
     const all=[{repeat:{unit:'year',n:1},at:90,priority:3},daily,once,
@@ -532,3 +501,87 @@ test('Home keeps daily reminders and separates longer intervals by next date', (
     assert.equal(html.includes(' open'),false)
     assert.equal(html.match(/<article>/g).length,5)
   `))
+
+test('Offline sync merges field changes and keeps deletions on both devices', () => {
+  const merge = vm.runInNewContext(read('storage.js') + '\nreconcilePersonal')
+  const list = (...goods) => ({ tasks: [], goods })
+  const a = { id: 'a', name: 'Rice', qty: '1 kg', done: 0 }
+  const b = { id: 'b', name: 'Juice' },
+    c = { id: 'c', name: 'Soap' }
+  const result = merge(
+    list(a, b, c),
+    list({ ...a, qty: '2 kg' }, c),
+    list({ ...a, done: 42 }, b, { id: 'd', name: 'Tea' })
+  )
+  assert.equal(
+    JSON.stringify(result),
+    JSON.stringify(list({ ...a, qty: '2 kg', done: 42 }, { id: 'd', name: 'Tea' }))
+  )
+})
+
+test('D1 private lists isolate owners, reject stale updates and omit unchanged payloads', async () => {
+  const { DatabaseSync } = await import('node:sqlite')
+  const { privateSchema, syncPrivate } = await import('./private-sync.js')
+  const sql = new DatabaseSync(':memory:')
+  sql.exec(privateSchema)
+  const db = {
+    prepare: (s) => ({
+      bind: (...args) => ({
+        first: () => sql.prepare(s).get(...args),
+        run: () => ({ meta: sql.prepare(s).run(...args) })
+      })
+    })
+  }
+  const save = (user, rev, goods) =>
+    syncPrivate(db, user, { privateRev: rev, data: { tasks: [], goods } }, (x) => x)
+  const load = async (user, rev) => (await syncPrivate(db, user, { privateRev: rev })).json()
+  const item = { id: 'x', name: 'Tea', author: 'other', assignee: 'owner' }
+  assert.equal((await save('a', 0, [item])).status, 200)
+  assert.deepEqual((await load('b', -1)).data.goods, [])
+  assert.deepEqual((await load('a', -1)).data.goods, [{ id: 'x', name: 'Tea' }])
+  assert.deepEqual(await load('a', 1), { rev: 1 })
+  assert.equal((await save('a', 0, [])).status, 409)
+  assert.equal((await save('a', 1, [item, item])).status, 400)
+  assert.equal((await save('a', 1, [])).status, 200)
+  assert.equal((await save('a', 1, [item])).status, 409)
+  assert.deepEqual((await load('a', 1)).data.goods, [])
+  sql.close()
+})
+
+test('personal sync preserves offline changes and refuses late data after account switch', async () => {
+  const local = new Map([['account', 'A']])
+  const db = { tasks: [], goods: [{ id: 'local', name: 'Milk' }] }
+  let mode = 'offline',
+    writes = 0
+  const run = vm.runInNewContext(read('storage.js') + '\nexchangePersonal', {
+    localStorage: { getItem: (k) => local.get(k), setItem: (k, v) => local.set(k, v) },
+    accountKey: 'account',
+    personalCacheKey: 'cache',
+    activeAccount: 'A',
+    family: false,
+    db,
+    dialog: { open: false },
+    render() {},
+    structuredClone,
+    request: async (op, b) => {
+      assert.equal(op, 'privateSync')
+      if (mode === 'offline') throw Error('offline')
+      if (mode === 'switch') local.set('account', 'B')
+      if (b.data) {
+        writes++
+        assert.equal(b.data.goods.length, 2)
+        return { rev: 2 }
+      }
+      return { rev: 1, data: { tasks: [], goods: [{ id: 'remote', name: 'Rice' }] } }
+    }
+  })
+  await assert.rejects(run(), /offline/)
+  mode = 'switch'
+  assert.equal(await run(), false)
+  assert.equal(db.goods.length, 1)
+  local.set('account', 'A')
+  mode = 'online'
+  assert.equal(await run(), true)
+  assert.equal(writes, 1)
+  assert.equal(JSON.parse(local.get('cache.base')).rev, 2)
+})

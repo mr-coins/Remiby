@@ -27,12 +27,15 @@ export async function sessionOwner(req, db) {
   const token = cookie(req, sessionName)
   return (
     token &&
-    db.prepare('SELECT owner FROM sessions WHERE token=? AND expires>?').bind(token, Date.now()).first('owner')
+    db
+      .prepare('SELECT owner FROM sessions WHERE token=? AND expires>?')
+      .bind(token, Date.now())
+      .first('owner')
   )
 }
 
 export async function googleSession(req, db, audience, body, resolver = keys, owner = null) {
-  if (!audience) return result({ enabled: false },503)
+  if (!audience) return result({ enabled: false }, 503)
   const token = cookie(req, sessionName)
   if (body.action === 'logout') {
     await db.prepare('DELETE FROM sessions WHERE token=?').bind(token).run()
@@ -67,12 +70,24 @@ export async function googleSession(req, db, audience, body, resolver = keys, ow
     return result({}, 401)
   }
   const known = await db.prepare('SELECT id FROM google_accounts WHERE subject=?').bind(subject).first('id')
-  if(owner && known && known!==owner && await db.prepare('SELECT owner FROM families WHERE owner=?').bind(owner).first('owner'))return result({},409)
-  if(owner && await db.prepare('SELECT subject FROM google_accounts WHERE id=?').bind(owner).first('subject') && known!==owner)return result({},409)
+  if (
+    owner &&
+    known &&
+    known !== owner &&
+    (await db.prepare('SELECT owner FROM families WHERE owner=?').bind(owner).first('owner'))
+  )
+    return result({}, 409)
+  if (
+    owner &&
+    (await db.prepare('SELECT subject FROM google_accounts WHERE id=?').bind(owner).first('subject')) &&
+    known !== owner
+  )
+    return result({}, 409)
   const key = crypto.randomUUID(),
     now = Date.now(),
     age = 30 * 86400
   await db.batch([
+    ...(!known && owner ? [db.prepare('DELETE FROM sessions WHERE owner=?').bind(owner)] : []),
     db.prepare('DELETE FROM sessions WHERE expires<=?').bind(now),
     db.prepare('DELETE FROM sessions WHERE token=?').bind(token),
     db

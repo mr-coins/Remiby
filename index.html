@@ -10,7 +10,7 @@ function displayTheme(night){
 displayTheme(localStorage.getItem('remiby.theme')==='night')
 addEventListener('storage',e=>{if(e.key==='remiby.theme'){displayTheme(e.newValue==='night');const toggle=document.querySelector('#nightMode');if(toggle)toggle.checked=e.newValue==='night'}})
 </script>
-<link rel="stylesheet" href="style.css?v=43">
+<link rel="stylesheet" href="style.css?v=44">
 <body><div id="startup" role="status" aria-live="polite"><div class="bootPanel"><div class="loader"><img alt="" src="192.png" width="36" height="36"></div><span>Загружаем списки…</span><button hidden type="button"></button></div></div>
 <style>
 #startup{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;background:#eef0f5ed;backdrop-filter:blur(12px)}
@@ -33,9 +33,9 @@ addEventListener('storage',e=>{if(e.key==='remiby.theme'){displayTheme(e.newValu
 </div><nav class="intro" aria-label="Remiby"><button id="create"></button><button id="buyNow"></button><button class="primary" id="plan"></button></nav></main>
 <dialog><div class="heading"><h2 id="modalTitle"></h2><button id="closeModal" aria-label="Закрыть" autofocus>×</button></div><div id="content"></div></dialog>
 <div id="notice" role="status" hidden></div>
-<script src="core.js?v=43"></script>
-<script src="groceries.js?v=43"></script>
-<script src="storage.js?v=43"></script>
-<script src="cloud.js?v=43"></script>
-<script src="planner.js?v=43"></script>
-<script src="sharing.js?v=43"></script><script src="app.js?v=43"></script></body></html>
+<script src="core.js?v=44"></script>
+<script src="groceries.js?v=44"></script>
+<script src="storage.js?v=44"></script>
+<script src="cloud.js?v=44"></script>
+<script src="planner.js?v=44"></script>
+<script src="sharing.js?v=44"></script><script src="app.js?v=44"></script></body></html>
