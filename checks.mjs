@@ -768,12 +768,22 @@ test('Guest lists stay isolated through first login, second device, identical na
     return (await api(cookie+'; __Host-remiby-nonce='+nonce,'google',{action:'finish',credential},expected)).cookie
   }
   const guest = async () => (await api('', 'start')).cookie
+  assert.deepEqual((await api('','spaces')).spaces,[])
+  assert.equal(sql.prepare('SELECT count(*) n FROM families').get().n,0)
   const a = await guest(), b = await guest(), c = await guest()
   const init = async (cookie, name, space = '') => {
-    const { code, rev } = await api(cookie,'open',{space})
+    const { code, rev } = await api(cookie,'open',{space,create: !space})
     await api(cookie,'save',{space,rev,data:{tasks:[],goods:[{id:crypto.randomUUID(),name}]}})
     return code
   }
+  const workOnly = await guest()
+  await api(workOnly,'open',{},410)
+  const work = await api(workOnly,'newSpace',{name:'Work'})
+  await init(workOnly,'Work item',work.id)
+  await api(workOnly,'open',{create:false},410)
+  const owned = await api(workOnly,'spaces')
+  assert.equal(owned.primary,false)
+  assert.deepEqual(owned.spaces.map(row=>row.name),['Work'])
   const first = await init(a,'A'), second = await init(b,'B'), third = await init(c,'C')
   assert.equal(new Set([first,second,third]).size,3)
   const list = async cookie => (await api(cookie,'newSpace',{name:'Work'})).id
@@ -852,21 +862,21 @@ test('Guest lists stay isolated through first login, second device, identical na
   sql.close()
 })
 
-test('Personal settings open the shared list sheet for new and returning owners', () => {
+test('Opening sharing never creates a list before submit', async () => {
   const src = read('sharing.js')
-  const menu = src.slice(src.indexOf('const actionButton ='),src.indexOf('async function updateGroup'))
-  for (const known of [false, true]) {
-    const manage = {}
-    let target
-    const ctx = {
-      localStorage: { getItem: () => known ? 'yes' : null },
-      ru: (text) => text, scopeGlyph: () => '<svg/>', settings() {}, sheetRoute() {},
-      modal: (_, html) => assert.match(html, /id="manage"/),
-      $: () => manage, familyOrigin: 'https://example.org',
-      location: { assign: url => {target = url} }
-    }
-    vm.runInNewContext(menu + '\npersonalFamily()', ctx)
-    manage.onclick()
-    assert.equal(target, 'https://example.org/family#' + (known ? 'manage' : 'import'))
+  const menu = src.slice(src.indexOf('async function spaceMenu'),src.indexOf('function editSelf'))
+  for(const primary of [true,false]){
+    const calls=[], elements={}
+    const node=()=>({isConnected:true,children:[],setAttribute(){},removeAttribute(){},insertAdjacentHTML(){},
+      querySelector(){return node()},value:'',append(el){this.children.push(el)},after(){}})
+    const ctx={location:{hostname:"localhost"},settings(){},sheetRoute(){},dialog:{open:true},family:false,space:'',dirty:false,
+      document:{createElement:node},$:id=>elements[id]??=node(),modal(){},icon(){},actionButton(){},
+      ru:a=>a,scopeGlyph(){},escapeHTML:a=>a,chevron:'',norm:a=>a.toLowerCase(),
+      request:async op=>{calls.push(op);return {primary,spaces:[]}}}
+    await vm.runInNewContext(menu+'\nspaceMenu()',ctx)
+    assert.deepEqual(calls,['spaces'])
+    assert.equal(!!elements['#spaceForm'],!primary)
+    if(primary)elements['#newSpace'].onclick()
+    assert.equal(typeof elements['#spaceForm'].onsubmit,'function')
   }
 })

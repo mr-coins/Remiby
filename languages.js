@@ -128,6 +128,8 @@ const L10N = (() => {
   ]
 }
   listLabels.en.forEach((key,i)=>dictionary.set(key,listLabels[lang]?.[i]||key))
+  const sharingLabels = {en:['Colleagues','Share'],uk:['Колеги','Поділитися'],fr:['Collègues','Partager'],de:['Kollegen','Teilen'],it:['Colleghi','Condividi'],pt:['Colegas','Compartilhar'],es:['Colegas','Compartir'],pl:['Współpracownicy','Udostępnij'],tr:['İş arkadaşları','Paylaş'],zh:['同事','分享'],ja:['同僚','共有'],ko:['동료','공유']}
+  sharingLabels.en.forEach((key,i)=>dictionary.set(key,sharingLabels[lang]?.[i]||key))
   const tr = text => typeof text==='string' ? text.replace(/\S(?:[\s\S]*\S)?/,k=>dictionary.get(k)||k) : text
   const word = (ru,en) => lang==='ru'?ru:tr(en)
   function bind(select,beforeReload) {

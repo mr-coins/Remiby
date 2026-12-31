@@ -38,7 +38,7 @@ public final class MainActivity extends Activity {
     settings.setAllowContentAccess(false);
     settings.setAllowFileAccess(false);
     settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-    settings.setUserAgentString(settings.getUserAgentString()+" RemibyAndroid/55");
+    settings.setUserAgentString(settings.getUserAgentString()+" RemibyAndroid/56");
     page.setWebChromeClient(new WebChromeClient(){
       @Override public void onPermissionRequest(PermissionRequest req){
         String[] res=req.getResources();
@@ -56,6 +56,16 @@ public final class MainActivity extends Activity {
     page.setWebViewClient(new WebViewClient(){
       @Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest req){
         Uri u=req.getUrl();
+        if("remiby-share".equals(u.getScheme()) && "invite".equals(u.getHost())){
+          String path=u.getPath();
+          if(req.isForMainFrame() && req.hasGesture() && w.getUrl()!=null && trusted(Uri.parse(w.getUrl())) &&
+             path!=null && path.matches("/[A-Za-z0-9_-]{22}")){
+            Intent share=new Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT,HOME+"family#share="+path.substring(1));
+            startActivity(Intent.createChooser(share,null));
+          }
+          return true;
+        }
         if(trusted(u)&&"/connect".equals(u.getPath())&&req.isForMainFrame()){
           CookieManager.getInstance().flush();
           try{startActivity(new Intent(Intent.ACTION_VIEW,u));}catch(android.content.ActivityNotFoundException ignored){}

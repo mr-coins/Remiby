@@ -530,9 +530,9 @@ function sharePanel() {
     glyph(
       '<rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5V4a2 2 0 0 0-2-2H5a3 3 0 0 0-3 3v8a2 2 0 0 0 2 2h1"/>'
     ) +
-    '</button></div><small id="copied" role="status"></small><div class="networks"><button id="telegram" aria-label="Telegram"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="#249fd8"/><path fill="white" d="M5 11.6 18.4 6q1-.3.7 1l-2 11q-.2 1-1.4.4l-5-3.7q-.5-.4.1-1l5-4.8q.4-.5-.2-.2l-6.7 4.5q-.6.4-1.3.2l-2.7-.9q-1-.4.1-.9"/></svg>Telegram</button><button id="whatsapp" aria-label="WhatsApp"><svg viewBox="0 0 24 24"><path fill="#21b967" d="M2 22l1.5-5A10.6 10.6 0 1 1 7 20.8Z"/><path fill="white" d="M7 6q1-.8 2 .2l1.4 3q.2.6-1.2 1.9 1.5 3 4.3 3.8l1.4-1.6q.3-.4 1-.1l2.6 1.4q.5 2.6-2.9 3.4Q8 16.7 5.9 9.8 5.4 7.5 7 6"/></svg>WhatsApp</button><button id="sendOther">' +
+    '</button></div><small id="copied" role="status"></small><div class="networks"><button id="sendOther">' +
     glyph('<path d="M12 15V2m-5 5 5-5 5 5M5 10H3v11h18V10h-2"/>') +
-    ru('Ещё', 'More') +
+    ru('Поделиться', 'Share') +
     '</button><button id="linkHelp" aria-label="' +
     ru('О доступе', 'About access') +
     '" aria-expanded="false">' +
@@ -546,12 +546,10 @@ function sharePanel() {
   )
 }
 function wireShare(url) {
-  const encoded = encodeURIComponent(url)
-  $('#telegram').onclick = () =>
-    window.open('https://t.me/share/url?url=' + encoded + '&text=Remiby', '_blank', 'noopener,noreferrer')
-  $('#whatsapp').onclick = () => window.open('https://wa.me/?text=' + encoded, '_blank', 'noopener,noreferrer')
-  $('#sendOther').hidden = !navigator.share
+  const android = /RemibyAndroid\/(?:5[6-9]|[6-9]\d|\d{3,})/.test(navigator.userAgent)
+  $('#sendOther').hidden = !navigator.share && !android
   $('#sendOther').onclick = async () => {
+    if(android){ location.href='remiby-share://invite/'+url.split('#share=')[1]; return }
     try {
       await navigator.share({ title: 'Remiby', url })
     } catch (e) {
@@ -2547,7 +2545,7 @@ function settings() {
     soundName()
     commit()
   }
-  $('#familyOption').onclick = () => (family && !invite && connected ? spaceMenu() : family ? familyMenu() : personalFamily())
+  $('#familyOption').onclick = () => (invite ? familyMenu() : spaceMenu())
   $('#alerts').checked = !db.muted
   $('#alerts').onchange = e => {
     db.muted = !e.target.checked

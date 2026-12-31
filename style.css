@@ -227,7 +227,7 @@ body[data-scope=tasks] #buyNow,body[data-scope=tasks] .columns section:last-chil
 body:is([data-scope=tasks],[data-scope=goods]) :is(.intro,.columns) { grid-template-columns:1fr }
 .preferences { display:grid; gap:16px }
 .prefGroup { padding-top:14px; border-top:1px solid var(--line); display:grid; gap:8px }
-.prefGroup h3,.setup h3,.inviteCard h3,.profile h3 { margin:0 0 5px; font-size:16px; letter-spacing:-.25px }
+.prefGroup h3,.inviteCard h3,.profile h3 { margin:0 0 5px; font-size:16px; letter-spacing:-.25px }
 .prefGroup .wide,.prefGroup select,.prefGroup label { margin:0 }
 .prefGroup label,.rights label { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:42px; font-size:14px }
 .prefGroup label:has(#alerts) { flex-direction:row-reverse }
@@ -244,9 +244,9 @@ body:is([data-scope=tasks],[data-scope=goods]) :is(.intro,.columns) { grid-templ
 .person { border-radius:0; border-bottom:1px solid var(--line); background:none; padding:12px 3px; overflow-wrap:anywhere }
 .person span:first-child { display:grid; place-items:center; background:var(--soft); font-size:24px; width:44px; height:44px; border-radius:16px; flex:none }
 .person small { font-size:12px; margin-top:4px }
-.setup,.noPeople { background:var(--soft); border-radius:18px; padding:18px; margin:12px 0; text-align:center }
-.setup p,.noPeople { font-size:14px; line-height:1.5; color:var(--dim) }
-.groupIcon svg { width:38px; height:38px; margin:4px auto 12px }
+.noPeople { background:var(--soft); border-radius:18px; padding:18px; margin:12px 0; text-align:center }
+.noPeople { font-size:14px; line-height:1.5; color:var(--dim) }
+
 #url,#memberName { width:100%; margin:8px 0 4px }
 #url { font-size:14px; color:var(--dim); text-overflow:ellipsis }
 #copied,.profile small { margin:6px 0 }
@@ -465,9 +465,14 @@ main>.intro:is(nav) button#plan { white-space:nowrap; font-size:clamp(11px,3.25v
 .linkBar { background:#f3f4f6; padding:2px 4px; border-radius:14px }
 .linkBar #url { margin:0; min-width:0; flex:1; padding:8px; background:none; color:#343946; font-size:14px }
 .linkBar #share,#linkHelp { flex:none; width:46px; height:46px; display:grid; place-items:center; background:transparent; padding:0 }
-.networks { justify-content:space-around; margin:10px 0 0 }
-.networks button:not([hidden]) { background:none; padding:4px; display:flex; flex-direction:column; align-items:center; gap:5px; font-size:12px; font-weight:500 }
-.networks svg { width:29px; height:29px }
+.networks { gap:8px; margin-top:8px }
+.networks #sendOther:not([hidden]) { display:flex; align-items:center; justify-content:center; gap:8px; flex:1; background:var(--accent-bg); color:var(--accent); font-size:15px }
+.networks #sendOther svg { width:19px; height:19px }
+.networks #linkHelp { margin-left:auto }
+.inviteCard:has(#sendOther[hidden]) { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start }
+.inviteCard:has(#sendOther[hidden]) .networks { margin:2px 0 0; grid-column:2; grid-row:1 }
+#linkPolicy,#copied { grid-column:1/-1 }
+#copied:empty {display:none}
 .networks #linkHelp svg { width:22px; color:var(--dim) }
 #linkPolicy { font-size:13px; color:var(--dim); margin-top:10px }
 #content:has(#quantity) #rename { width:calc(100% - 86px); min-height:50px; height:54px; padding:15px 8px; resize:none }
@@ -970,4 +975,12 @@ main nav.intro button {min-width:0;overflow-wrap:anywhere}
 .spacePresets { display:flex; flex-wrap:wrap; gap:0 7px }
 .spacePresets button { padding:0 13px; border-radius:24px; font-size:14px; font-weight:500; background:var(--soft); border-block:5px solid transparent; background-clip:padding-box }
 .spacePresets button[aria-pressed=true] { background-color:var(--accent-bg); color:var(--accent); font-weight:650 }
-#exitList { margin:16px 0 0; background:none; color:var(--warn); border-top:1px solid var(--line); border-radius:0 }
+#exitList { margin:0 0 12px; background:color-mix(in srgb,var(--warn) 9%,var(--surface)); color:var(--warn); min-height:48px; text-align:left }
+#listActions[hidden] { display:none }
+.heading .tools #moreList { width:44px; background:transparent; color:var(--ink); border:none; padding:0 }
+.heading .tools #moreList[aria-expanded=true] { background:var(--soft) }
+#modalTitle { overflow-wrap:anywhere }
+#content .peopleTitle { font-size:15px; color:var(--dim); margin:6px 0 0 }
+#content #ownerRow .selfCard { background:none; margin:0; border-radius:0; border-bottom:1px solid var(--line); padding:12px 3px }
+#spaces[aria-busy=true]::before { content:""; margin:18px auto; width:20px; height:20px; border-radius:50%; border:2px solid var(--line); border-top-color:var(--accent); animation:listLoading .85s linear infinite }
+@keyframes listLoading { to { transform:rotate(360deg) } }

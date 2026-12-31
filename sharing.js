@@ -38,7 +38,7 @@ if (family) {
     if (fragment === 'manage' || fragment === 'import' || location.search.includes('accepted')) sessionStorage.removeItem('remiby.space')
     space = sessionStorage.getItem('remiby.space') || ''
     pendingInvite = fragment === 'manage' || location.search.includes('switch=')
-    if (fragment === 'import') pendingInvite = 'created'
+    if (fragment === 'import') pendingInvite = true
     sessionStorage.removeItem(inviteKey)
     const requested = new URLSearchParams(location.search).get('list')
     history.replaceState(null, '', '/family' + (fragment === 'own' && ['tasks','goods'].includes(requested) ? '#' + requested : ''))
@@ -114,7 +114,7 @@ async function sync(rotate = false) {
       rev = res.rev
       dirty = JSON.stringify(data) !== JSON.stringify(shareData())
     } else {
-      const res = await request(rotate ? 'rotate' : 'open', { create: pendingInvite === 'created' })
+      const res = await request(rotate ? 'rotate' : 'open', { create: false })
       const rightsChanged = JSON.stringify(access) !== JSON.stringify(res.rights)
       if (invite && rightsChanged) {
         dialog.close()
@@ -177,9 +177,9 @@ async function sync(rotate = false) {
     showStartup('ready')
     localStorage.setItem('remiby.home', invite ? 'guest' : 'owner')
     if (pendingInvite && !dirty) {
-      const fresh = pendingInvite === 'created'
+      localStorage.setItem('remiby.shared','yes')
       pendingInvite = false
-      familyMenu(fresh)
+      familyMenu()
     }
     $('.columns').inert = false
     $('.intro').inert = false
@@ -188,7 +188,7 @@ async function sync(rotate = false) {
     if(!connected)showStartup(['401','403'].includes(e.message)?'denied':'error')
     if (!invite && e.message === '410') {
       dirty = false
-      return await returnToLists()
+      return await returnToLists(!!pendingInvite)
     }
     if (invite && dirty && ['403', '412'].includes(e.message)) {
       dirty = false
@@ -201,7 +201,7 @@ async function sync(rotate = false) {
       setStatus(ru('Объединяю изменения…', 'Merging…'))
     } else if (!invite && space && !dirty && ['401','403'].includes(e.message)) {
       sessionStorage.removeItem('remiby.space')
-      location.replace('/family#own')
+      location.replace('/family?resume='+Date.now()+'#own')
     } else if (['401', '403'].includes(e.message)) {
       connected = false
       showStartup('denied')
@@ -335,7 +335,8 @@ if (
   navigator.onLine
 ) {
   const home = localStorage.getItem('remiby.home')
-  if (home === 'guest' && sessionStorage.getItem(inviteKey)) {changingHome=true;location.replace('/family'+launchList)}
+  if (location.search==='?lists')window.addEventListener('load',()=>spaceMenu(),{once:true})
+  else if (home === 'guest' && sessionStorage.getItem(inviteKey)) {changingHome=true;location.replace('/family'+launchList)}
   else if (home === 'owner' || localStorage.getItem('remiby.shared') === 'yes')
     {changingHome=true;location.replace('https://remiby.stenya61.workers.dev/family'+(launchList?'?list='+launchList.slice(1):'')+'#own')}
 }
@@ -565,15 +566,6 @@ const scopeName = k =>
 const actionButton = (id, title, cls = '') =>
   '<button class="wide ' + cls + '" id="' + id + '">' + title + '</button>'
 
-function personalFamily() {
-  const known = localStorage.getItem('remiby.shared') === 'yes'
-  modal(ru('Семья и общий доступ','Family & sharing'),
-    '<div class="setup"><div class="groupIcon">' + scopeGlyph(0) + '</div><p>' +
-    ru('Личные записи останутся у вас.', 'Personal items stay private.') + '</p></div>' +
-    actionButton('manage',known ? ru('Открыть список','Open list') : ru('Создать общий список','Create shared list'),'primary'))
-  sheetRoute(settings,personalFamily)
-  $('#manage').onclick=()=>location.assign(familyOrigin + '/family' + (known ? '#manage' : '#import'))
-}
 async function updateGroup(op, details) {
   content.inert = true
   try {
@@ -694,7 +686,7 @@ function memberCard(m) {
       updateGroup('remove', { token: m.id })
   }
 }
-async function returnToLists() {
+async function returnToLists(show = true) {
   sessionStorage.removeItem(inviteKey)
   sessionStorage.removeItem('remiby.space')
   const { primary, spaces } = await request('spaces', { invite: null, space: '' }).catch(() => ({}))
@@ -702,7 +694,7 @@ async function returnToLists() {
     if (!primary) sessionStorage.setItem('remiby.space', spaces[0].id)
     localStorage.setItem('remiby.shared','yes')
     localStorage.setItem('remiby.home','owner')
-    location.replace('/family?switch='+Date.now()+'#own')
+    location.replace('/family?'+(show?'switch':'resume')+'='+Date.now()+'#own')
   } else {
     localStorage.removeItem('remiby.home')
     if (spaces) localStorage.removeItem('remiby.shared')
@@ -738,7 +730,7 @@ function listExit(host) {
     }
   }
 }
-function familyMenu(fresh = false) {
+function familyMenu() {
   const host = connected && !invite && code
   const title = spaceName || ru('Семья и общий доступ', 'Family & sharing')
   let body = ''
@@ -748,7 +740,7 @@ function familyMenu(fresh = false) {
       ru('Пригласить участников', 'Invite members') +
       '</small>' +
       sharePanel() +
-      (members.length ? '<h3>' + ru('Участники', 'Members') + ' · ' + members.length + '</h3>' : '') +
+      '<h3 class="peopleTitle">' + ru('Участники', 'Members') + ' · ' + (members.length+1) + '</h3><div id="ownerRow"></div>' +
       (members.length
         ? members
             .map(
@@ -790,8 +782,22 @@ function familyMenu(fresh = false) {
     portrait(profile.avatar) + '</span><span>' + escapeHTML(profile.name || ru('Мой профиль','My profile')) +
     '<small>' + (invite ? ru('Вы','You') : ru('Владелец','Owner')) + '</small></span>' + chevron + '</button>' : ''
   const exit = connected ? actionButton('exitList', host ? ru('Удалить список','Delete list') : ru('Выйти из списка','Leave list'), 'danger') : ''
-  modal(title, myCard + body + exit)
-  if (connected) listExit(host)
+  modal(title, (connected ? '<div id="listActions" hidden>'+exit+'</div>' : '') + (host ? body : myCard + body))
+  if (host) $('#ownerRow').innerHTML = myCard
+  if (connected) {
+    listExit(host)
+    const tools=document.createElement('div')
+    tools.className='tools'
+    tools.innerHTML='<button id="moreList" aria-expanded="false" aria-controls="listActions" aria-label="'+ru('Ещё','More')+'">'+
+      glyph('<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.5" stroke-linecap="round"/>')+'</button>'
+    $('#closeModal').before(tools)
+    $('#moreList').onclick=e=>{
+      const actions=$('#listActions')
+      actions.hidden=!actions.hidden
+      e.currentTarget.setAttribute('aria-expanded',String(!actions.hidden))
+      content.scrollTop=0
+    }
+  }
   const path = host ? [settings,spaceMenu,familyMenu] : [settings,familyMenu]
   sheetRoute(...path)
   if ($('#editSelf')) $('#editSelf').onclick=()=>editSelf(profile,path)
@@ -836,10 +842,6 @@ function familyMenu(fresh = false) {
     }
   }
   $('#share').onclick = copy
-  if (fresh === true) {
-    copy()
-    localStorage.setItem('remiby.shared', 'yes')
-  }
   $('#rotate').onclick = () => {
     if (
       confirm(
@@ -854,9 +856,11 @@ function familyMenu(fresh = false) {
 }
 
 async function spaceMenu(){
+  if(location.hostname==='mr-coins.github.io')return location.assign(familyOrigin+'/?lists')
   modal(ru('Семья и общий доступ','Family & sharing'),'<div class="spaceMenu" id="spaces"></div>')
   sheetRoute(settings,spaceMenu)
   const root=$('#spaces')
+  root.setAttribute('aria-busy','true')
   const choose=id=>{
     if(dirty) return toast(ru('Идёт сохранение','Saving changes'))
     sessionStorage.setItem('remiby.space',id)
@@ -864,25 +868,26 @@ async function spaceMenu(){
   }
   const row=({id,name})=>{
     const button=document.createElement('button')
-    button.setAttribute('aria-current',String(space===id))
+    button.setAttribute('aria-current',String(family && space===id))
     button.innerHTML=scopeGlyph(0)+'<span>'+escapeHTML(name)+'</span>'+chevron
-    button.onclick=()=>space===id?familyMenu():choose(id)
+    button.onclick=()=>family && space===id?familyMenu():choose(id)
     root.append(button)
   }
   try {
     const {spaces,primary}=await request('spaces')
-    if(!root.isConnected)return
+    if(!root.isConnected || !dialog.open)return
+    root.removeAttribute('aria-busy')
     if (primary) row({id:'',name:ru('Семья','Family')})
     spaces.forEach(row)
     root.insertAdjacentHTML('beforeend',actionButton('newSpace',icon('plus')+ru('Создать список','Create list')))
-    $('#newSpace').onclick=()=>{
+    function openForm(){
       modal(ru('Новый список','New list'),'<form id="spaceForm"><input autocomplete="off" required maxlength="40" aria-label="'+ru('Название','Name')+'" placeholder="'+ru('Название списка','List name')+'"><small role="alert"></small><button type="submit" class="primary" disabled>'+ru('Создать','Create')+'</button></form>')
-      sheetRoute(settings,spaceMenu,()=>$('#newSpace')?.click())
+      sheetRoute(...(primary || spaces.length ? [settings,spaceMenu,openForm] : [settings,openForm]))
       const form=$('#spaceForm'), field=form.querySelector('input'), submit=form.querySelector('button')
       const presets=document.createElement('div')
       presets.className='spacePresets'
       const familyName=ru('Семья','Family')
-      const names=[familyName,ru('Друзья','Friends'),ru('Работа','Work'),ru('Учёба','Study')]
+      const names=[familyName,ru('Друзья','Friends'),ru('Работа','Work'),ru('Коллеги','Colleagues'),ru('Учёба','Study')]
       const taken=[...(primary?[familyName]:[]),...spaces.map(s=>s.name)].map(norm)
       const refresh=()=>{
         const value=field.value.trim()
@@ -911,7 +916,12 @@ async function spaceMenu(){
         }
         submit.disabled=true
         try{
-          if(!primary && norm(name)===norm(familyName))return location.replace('/family?create='+Date.now()+'#import')
+          if(!family) await request('start')
+          if(!form.isConnected || !dialog.open)return
+          if(!primary && norm(name)===norm(familyName)){
+            await request('open',{space:'',create:true})
+            return choose('')
+          }
           const {id}=await request('newSpace',{name})
           if(form.isConnected&&dialog.open)choose(id)
         }catch{
@@ -920,7 +930,9 @@ async function spaceMenu(){
         }
       }
     }
-  }catch{root.append(ru('Нет связи','Offline'))}
+    $('#newSpace').onclick=openForm
+    if(!primary && !spaces.length)openForm()
+  }catch{root.removeAttribute('aria-busy');root.textContent=ru('Нет связи','Offline')}
 }
 
 function editSelf(profile,path) {

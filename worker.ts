@@ -206,6 +206,7 @@ async function POST(req: Request) {
   if (['login', 'register'].includes(b.op)) return reply({}, 410)
   const [member] = guest ? await db.select().from(M).where(eq(M.token, b.invite)) : []
   if (guest && ['spaces', 'newSpace'].includes(b.op)) return reply({}, 403)
+  if (!guest && !current && b.op === 'spaces') return reply({spaces:[],primary:false})
   if (!guest && current && b.op === 'spaces') {
     const { results } = await env.DB.prepare(
       'SELECT id,name FROM remiby_spaces WHERE host=? ORDER BY created'
@@ -370,12 +371,10 @@ async function POST(req: Request) {
         env.DB.prepare('DELETE FROM closed_primary WHERE owner=?').bind(owner),
         env.DB.prepare('INSERT OR IGNORE INTO families(owner,code) VALUES(?,?)').bind(owner,uuid())
       ])
-    } else if (owner !== current || b.create !== false) {
-      const condition = owner === current
-        ? 'NOT EXISTS(SELECT 1 FROM closed_primary WHERE owner=?)'
-        : 'EXISTS(SELECT 1 FROM remiby_spaces WHERE id=?)'
-      await env.DB.prepare('INSERT OR IGNORE INTO families(owner,code) SELECT ?,? WHERE '+condition)
-        .bind(owner,uuid(),owner).run()
+    } else if (owner !== current) {
+      await env.DB.prepare(
+        'INSERT OR IGNORE INTO families(owner,code) SELECT ?,? WHERE EXISTS(SELECT 1 FROM remiby_spaces WHERE id=? AND host=?)'
+      ).bind(owner,uuid(),owner,current).run()
     }
   }
   if (['profile', 'rotate', 'rename', 'grant', 'remove'].includes(b.op)) {
