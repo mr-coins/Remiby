@@ -39,3 +39,7 @@ test('privacy page has all sections',()=>{
    assert.ok(translations[lang].every(s=>s.trim()))
  }
 })
+test('Remiby branding across storefront languages',()=>{
+  assert.doesNotMatch(read('welcome.html')+code,/Рэмни|Remni/iu)
+  assert.match(read('welcome.html'),/<span>Remiby<\/span>/)
+})

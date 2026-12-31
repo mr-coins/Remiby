@@ -95,7 +95,7 @@ h1,html[lang=ru] h1{line-height:1.27}
 <main>
 <section class="hero">
 <div class="copy">
-<h1>Говорите <span>Рэмни</span><br>всё <em>Спланируют</em></h1>
+<h1>Говорите <span>Remiby</span><br>всё <em>Спланируют</em></h1>
 <p>Продиктуйте дела и покупки одной фразой. Проверьте готовый план и поделитесь им с близкими.</p>
 <div class="actions">
 <a class="primary" id="install" download="Remiby.apk" href="./Remiby.apk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 4 2 3m12-3-2 3"/><path fill="currentColor" stroke="none" d="M1 17a11 11 0 0 1 22 0z"/><g fill="#3146e7" stroke="none"><circle cx="7" cy="13" r="1.25"/><circle cx="17" cy="13" r="1.25"/></g></svg>Скачать APK</a>
@@ -108,7 +108,7 @@ h1,html[lang=ru] h1{line-height:1.27}
 </div>
 </section>
 <section class="features" aria-label="Возможности">
-<article><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3"/></svg><h2>AI-план</h2><p>Просто говорите. Remni распланирует все дела и покупки за вас.</p></article>
+<article><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3"/></svg><h2>AI-план</h2><p>Просто говорите. Remiby распланирует все дела и покупки за вас.</p></article>
 <article><svg viewBox="0 0 24 24"><path d="M5 10a7 7 0 0 1 14 0v4l2 4H3l2-4zM10 21h4"/></svg><h2>Напоминания</h2><p>Через час, завтра утром или каждый месяц. Скажите время. Мы всё настроим.</p></article>
 <article><svg viewBox="0 0 24 24"><path d="M4 7h16l1 14H3zM8 10V6a4 4 0 1 1 8 0v4m-4 5 2 2 4-4"/></svg><h2>Общие покупки</h2><p>Пригласите близких по ссылке и отслеживайте покупки вместе.</p></article>
 </section>
@@ -124,7 +124,7 @@ const t=L10N.site,word=L10N.word
 $('.language span').textContent=L10N.lang.toUpperCase()
 L10N.bind($('.language select'))
 const headline={
- ru:['Говорите Рэмни','всё Спланируют'],en:['Tell Remiby','It’ll plan everything'],uk:['Скажіть Remiby','Усе спланує'],es:['Díselo a Remiby','Lo planifica todo'],fr:['Parlez à Remiby','Tout sera planifié'],de:['Sag’s Remiby','Alles wird geplant'],pt:['Fale com Remiby','Tudo será planejado'],it:['Dillo a Remiby','Pensa a tutto'],pl:['Powiedz Remiby','Wszystko zaplanuje'],tr:['Remiby’ye söyle','Her şeyi planlar'],zh:['告诉 Remiby','一切安排妥当'],ja:['Remiby に話すだけ','すべて計画します'],ko:['Remiby에게 말하세요','모두 계획해 드려요']
+ ru:['Говорите Remiby','всё Спланируют'],en:['Tell Remiby','It’ll plan everything'],uk:['Скажіть Remiby','Усе спланує'],es:['Díselo a Remiby','Lo planifica todo'],fr:['Parlez à Remiby','Tout sera planifié'],de:['Sag’s Remiby','Alles wird geplant'],pt:['Fale com Remiby','Tudo será planejado'],it:['Dillo a Remiby','Pensa a tutto'],pl:['Powiedz Remiby','Wszystko zaplanuje'],tr:['Remiby’ye söyle','Her şeyi planlar'],zh:['告诉 Remiby','一切安排妥当'],ja:['Remiby に話すだけ','すべて計画します'],ko:['Remiby에게 말하세요','모두 계획해 드려요']
 }[L10N.lang]
 document.title='Remiby · '+headline.join(' — ')
 $('meta[name="description"]').content=t[3]
@@ -139,67 +139,67 @@ $('.features').ariaLabel=t[15]
 $('#caption').textContent=t[13]
 const features={
   "ru": [
-    "Просто говорите. Remni распланирует все дела и покупки за вас.",
+    "Просто говорите. Remiby распланирует все дела и покупки за вас.",
     "Через час, завтра утром или каждый месяц. Скажите время. Мы всё настроим.",
     "Пригласите близких по ссылке и отслеживайте покупки вместе."
   ],
   "uk": [
-    "Просто говоріть. Remni спланує ваші справи й покупки.",
+    "Просто говоріть. Remiby спланує ваші справи й покупки.",
     "За годину, завтра вранці чи щомісяця. Назвіть час. Ми все налаштуємо.",
     "Запросіть близьких за посиланням і відстежуйте покупки разом."
   ],
   "en": [
-    "Just speak. Remni will plan your errands and shopping for you.",
+    "Just speak. Remiby will plan your errands and shopping for you.",
     "In an hour, tomorrow morning or every month. Say when. We’ll set it up.",
     "Invite your family with a link and track purchases together."
   ],
   "de": [
-    "Sprich einfach los. Remni plant deine Aufgaben und Einkäufe.",
+    "Sprich einfach los. Remiby plant deine Aufgaben und Einkäufe.",
     "In einer Stunde, morgen früh oder jeden Monat. Sag uns wann. Wir richten alles ein.",
     "Lade deine Familie per Link ein und behaltet eure Einkäufe gemeinsam im Blick."
   ],
   "fr": [
-    "Parlez, tout simplement. Remni organise vos tâches et vos courses.",
+    "Parlez, tout simplement. Remiby organise vos tâches et vos courses.",
     "Dans une heure, demain matin ou tous les mois. Dites quand. On s’occupe du reste.",
     "Invitez vos proches par lien et suivez vos achats ensemble."
   ],
   "es": [
-    "Solo habla. Remni organiza tus tareas y compras.",
+    "Solo habla. Remiby organiza tus tareas y compras.",
     "En una hora, mañana por la mañana o cada mes. Di cuándo y lo configuramos.",
     "Invita a tu familia con un enlace y lleva el control de las compras en grupo."
   ],
   "it": [
-    "Basta parlare. Remni organizza impegni e spesa per te.",
+    "Basta parlare. Remiby organizza impegni e spesa per te.",
     "Tra un’ora, domattina o ogni mese. Dicci quando. Al resto pensiamo noi.",
     "Invita i tuoi cari con un link e tenete traccia degli acquisti insieme."
   ],
   "pt": [
-    "É só falar. Remni planeja suas tarefas e compras.",
+    "É só falar. Remiby planeja suas tarefas e compras.",
     "Daqui a uma hora, amanhã cedo ou todo mês. Diga quando e configuramos tudo.",
     "Convide a família por um link e acompanhem as compras juntos."
   ],
   "pl": [
-    "Po prostu mów. Remni zaplanuje sprawy i zakupy za Ciebie.",
+    "Po prostu mów. Remiby zaplanuje sprawy i zakupy za Ciebie.",
     "Za godzinę, jutro rano lub co miesiąc. Powiedz kiedy. Resztę ustawimy sami.",
     "Zaproś bliskich przez link i wspólnie śledźcie zakupy."
   ],
   "tr": [
-    "Sadece konuş. Remni işlerini ve alışverişini planlar.",
+    "Sadece konuş. Remiby işlerini ve alışverişini planlar.",
     "Bir saat sonra, yarın sabah veya her ay. Zamanı söyle, gerisini biz ayarlayalım.",
     "Yakınlarını bağlantıyla davet et ve alışverişi birlikte takip edin."
   ],
   "zh": [
-    "说出想法，Remni 帮你安排所有待办和购物。",
+    "说出想法，Remiby 帮你安排所有待办和购物。",
     "一小时后、明早或每月。说出时间，我们帮你设置。",
     "通过链接邀请家人，一起跟踪购物进度。"
   ],
   "ja": [
-    "話すだけで、Remni が用事も買い物も計画します。",
+    "話すだけで、Remiby が用事も買い物も計画します。",
     "1時間後、明日の朝、毎月。時間を伝えるだけで設定できます。",
     "リンクで家族を招待して、買い物の進み具合を一緒に確認。"
   ],
   "ko": [
-    "말만 하세요. Remni가 할 일과 장보기를 계획해 드려요.",
+    "말만 하세요. Remiby가 할 일과 장보기를 계획해 드려요.",
     "한 시간 뒤, 내일 아침 또는 매달. 시간만 말하면 알아서 설정해 드려요.",
     "링크로 가족을 초대하고 구매 현황을 함께 확인하세요."
   ]
