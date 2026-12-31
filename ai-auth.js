@@ -18,6 +18,7 @@ function result(body, status = 200, cookies = []) {
 }
 
 export const authSchema = [
+  'CREATE TABLE IF NOT EXISTS google_returns (receipt TEXT PRIMARY KEY,nonce TEXT NOT NULL,subject TEXT NOT NULL,email TEXT,expires INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS google_accounts(id TEXT PRIMARY KEY, subject TEXT UNIQUE NOT NULL, created INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, owner TEXT NOT NULL, expires INTEGER NOT NULL)',
   'CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires)'
@@ -46,30 +47,52 @@ export async function googleSession(req, db, audience, body, resolver = keys, ow
     const nonce = crypto.randomUUID()
     return result({ client: audience, nonce }, 200, [set(challengeName, nonce, 300)])
   }
-  const nonce = cookie(req, challengeName)
+  const handoff = body.action === 'handoff'
+  const nonce = handoff ? body.nonce : cookie(req, challengeName)
   if (
-    body.action !== 'login' ||
-    !nonce ||
+    (!handoff && !['login', 'finish'].includes(body.action)) ||
+    typeof nonce !== 'string' ||
+    !/^[a-f0-9-]{36}$/.test(nonce) ||
     typeof body.credential !== 'string' ||
     body.credential.length > 8192
   )
     return result({}, 400)
   let subject, email
-  try {
-    const { payload } = await jwtVerify(body.credential, resolver, {
-      issuer: ['accounts.google.com', 'https://accounts.google.com'],
-      audience,
-      algorithms: ['RS256'],
-      requiredClaims: ['sub', 'iat', 'exp', 'nonce'],
-      maxTokenAge: '5m'
-    })
-    if (!payload.sub || payload.nonce !== nonce || (payload.azp && payload.azp !== audience))
+  if (body.action === 'finish') {
+    const row = await db
+      .prepare('DELETE FROM google_returns WHERE receipt=? AND nonce=? AND expires>? RETURNING subject,email')
+      .bind(body.credential, nonce, Date.now())
+      .first()
+    if (!row) return result({}, 401)
+    subject = row.subject
+    email = row.email
+  } else
+    try {
+      const { payload } = await jwtVerify(body.credential, resolver, {
+        issuer: ['accounts.google.com', 'https://accounts.google.com'],
+        audience,
+        algorithms: ['RS256'],
+        requiredClaims: ['sub', 'iat', 'exp', 'nonce'],
+        maxTokenAge: '5m'
+      })
+      if (!payload.sub || payload.nonce !== nonce || (payload.azp && payload.azp !== audience))
+        return result({}, 401)
+      subject = payload.sub
+      if (payload.email_verified === true && typeof payload.email === 'string' && payload.email.length <= 254)
+        email = payload.email
+    } catch {
       return result({}, 401)
-    subject = payload.sub
-    if (payload.email_verified === true && typeof payload.email === 'string' && payload.email.length <= 254)
-      email = payload.email
-  } catch {
-    return result({}, 401)
+    }
+  if (handoff) {
+    const receipt = crypto.randomUUID()
+    const now = Date.now()
+    await db.batch([
+      db.prepare('DELETE FROM google_returns WHERE expires<=?').bind(now),
+      db
+        .prepare('INSERT INTO google_returns VALUES(?,?,?,?,?)')
+        .bind(receipt, nonce, subject, email || null, now + 90000)
+    ])
+    return result({ receipt })
   }
   const known = await db.prepare('SELECT id FROM google_accounts WHERE subject=?').bind(subject).first('id')
   if (
@@ -87,7 +110,7 @@ export async function googleSession(req, db, audience, body, resolver = keys, ow
     return result({}, 409)
   const key = crypto.randomUUID(),
     now = Date.now(),
-    age = 30 * 86400
+    age = 180 * 86400
   await db.batch([
     ...(!known && owner ? [db.prepare('DELETE FROM sessions WHERE owner=?').bind(owner)] : []),
     db.prepare('DELETE FROM sessions WHERE expires<=?').bind(now),
@@ -108,5 +131,9 @@ export async function googleSession(req, db, audience, body, resolver = keys, ow
         ]
       : [])
   ])
-  return result({ enabled: true, active: true }, 200, [set(sessionName, key, age), set(challengeName, '', 0)])
+  return result({ enabled: true, active: true }, 200, [
+    set(sessionName, key, age),
+    set(challengeName, '', 0),
+    set('__Host-remiby-personal', '', 0)
+  ])
 }

@@ -4,13 +4,13 @@ $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$true
 $java=(Resolve-Path "$Jdk/bin/java.exe").Path
 $lib=(Resolve-Path "$Platform/android.jar").Path
-$build="$PWD/.wrangler/apk47"
+$build="$PWD/.wrangler/apk48"
 $keys="$PWD/../RemibySigning"
 $store="$keys/release.p12"
 New-Item -ItemType Directory -Force "$build/res/drawable-nodpi","$build/assets","$build/classes","$build/dex" | Out-Null
 node build-worker.mjs --android
 Copy-Item 512.png "$build/res/drawable-nodpi/remiby.png"
-Copy-Item dist/index.html,dist/192.png,dist/512.png,dist/app.webmanifest,dist/app-47.js,dist/style-47.css "$build/assets/"
+Copy-Item dist/index.html,dist/192.png,dist/512.png,dist/app.webmanifest,dist/app-48.js,dist/style-48.css "$build/assets/"
 & "$Tools/aapt2.exe" compile --dir "$build/res" -o "$build/res.zip"
 & "$Tools/aapt2.exe" link -I $lib --manifest AndroidManifest.xml -A "$build/assets" -o "$build/unsigned.apk" "$build/res.zip"
 & "$Jdk/bin/javac.exe" --release 8 -classpath $lib -d "$build/classes" MainActivity.java

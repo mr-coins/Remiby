@@ -38,7 +38,7 @@ public final class MainActivity extends Activity {
     settings.setAllowContentAccess(false);
     settings.setAllowFileAccess(false);
     settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-    settings.setUserAgentString(settings.getUserAgentString()+" RemibyAndroid/47");
+    settings.setUserAgentString(settings.getUserAgentString()+" RemibyAndroid/48");
     page.setWebChromeClient(new WebChromeClient(){
       @Override public void onPermissionRequest(PermissionRequest req){
         String[] res=req.getResources();
@@ -56,6 +56,11 @@ public final class MainActivity extends Activity {
     page.setWebViewClient(new WebViewClient(){
       @Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest req){
         Uri u=req.getUrl();
+        if(trusted(u)&&"/connect".equals(u.getPath())&&req.isForMainFrame()){
+          CookieManager.getInstance().flush();
+          try{startActivity(new Intent(Intent.ACTION_VIEW,u));}catch(android.content.ActivityNotFoundException ignored){}
+          return true;
+        }
         if(trusted(u))return false;
         if(req.isForMainFrame()&&req.hasGesture()&&"https".equals(u.getScheme())){
           try{startActivity(new Intent(Intent.ACTION_VIEW,u));}catch(android.content.ActivityNotFoundException ignored){}
@@ -82,7 +87,17 @@ public final class MainActivity extends Activity {
         catch(IOException e){return null;}
       }
     });
-    page.loadUrl(HOME);
+    openIntent(getIntent());
+  }
+  @Override protected void onNewIntent(Intent intent){
+    super.onNewIntent(intent);
+    if(intent.getData()!=null)openIntent(intent);
+  }
+  private void openIntent(Intent intent){
+    Uri uri=intent.getData();
+    if(uri!=null&&"remiby".equals(uri.getScheme())&&"signin".equals(uri.getHost())&&uri.getPath()!=null&&uri.getPath().matches("/[0-9a-f-]{36}")){
+      page.loadUrl(HOME+"?account#finish="+uri.getLastPathSegment());
+    }else if(page.getUrl()==null)page.loadUrl(HOME);
   }
   @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] grants){
     super.onRequestPermissionsResult(code,permissions,grants);

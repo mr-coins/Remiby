@@ -296,11 +296,15 @@ test('Google identity stays stable across sessions and rejects invalid credentia
   const { authSchema, googleSession, sessionOwner } = await import('./ai-auth.js')
   const sql = new DatabaseSync(':memory:')
   authSchema.forEach((s) => sql.exec(s))
+  sql.exec('CREATE TABLE verified_emails(owner TEXT PRIMARY KEY,email TEXT NOT NULL)')
   const db = {
     prepare: (s) => ({
       bind: (...args) => ({
         run: () => sql.prepare(s).run(...args),
-        first: (key) => sql.prepare(s).get(...args)?.[key]
+        first: (key) => {
+          const row = sql.prepare(s).get(...args)
+          return key ? row?.[key] : row
+        }
       })
     }),
     batch: (statements) => statements.forEach((s) => s.run())
@@ -313,7 +317,7 @@ test('Google identity stays stable across sessions and rejects invalid credentia
   const { nonce } = await start.json()
   const challenge = start.headers.get('set-cookie').split(';')[0]
   const sign = (n, a = 'client') =>
-    new SignJWT({ nonce: n })
+    new SignJWT({ nonce: n, email_verified: true, email: 'test@example.org' })
       .setProtectedHeader({ alg: 'RS256' })
       .setSubject('123')
       .setIssuer('https://accounts.google.com')
@@ -338,6 +342,24 @@ test('Google identity stays stable across sessions and rejects invalid credentia
   const user = await sessionOwner(req(one), db)
   assert.ok(user)
   assert.equal(await sessionOwner(req(two), db), user)
+  assert.equal(sql.prepare('SELECT email FROM verified_emails').get().email, 'test@example.org')
+  const handoff = await googleSession(
+    req(''),
+    db,
+    'client',
+    { action: 'handoff', nonce, credential: await sign(nonce) },
+    publicKey
+  )
+  const { receipt } = await handoff.json()
+  assert.ok(receipt)
+  assert.equal(
+    (await call((await call('', 'start')).headers.get('set-cookie').split(';')[0], 'finish', receipt)).status,
+    401
+  )
+  const returned = await call(challenge, 'finish', receipt)
+  assert.equal(returned.status, 200)
+  assert.equal(await sessionOwner(req(returned.headers.getSetCookie()[0].split(';')[0]), db), user)
+  assert.equal((await call(challenge, 'finish', receipt)).status, 401)
   await call(one, 'logout')
   assert.ok(!(await sessionOwner(req(one), db)))
   assert.equal(await sessionOwner(req(two), db), user)
@@ -586,19 +608,22 @@ test('personal sync preserves offline changes and refuses late data after accoun
   assert.equal(JSON.parse(local.get('cache.base')).rev, 2)
 })
 
-test('Android launch shortcuts stay within scope and preserve installed identity',()=>{
- const manifest=JSON.parse(read('app.webmanifest'))
- for(const root of ['https://example.org/','https://example.org/Remiby/']){
-  assert.equal(new URL(manifest.id,root).href, new URL(manifest.start_url,root).href)
-  assert.deepEqual(manifest.shortcuts.map(item=>new URL(item.url,root).href),[root+'#tasks',root+'#goods'])
- }
- for(const icon of manifest.icons){
-  const png=readFileSync(new URL(icon.src,import.meta.url))
-  assert.equal(png.toString('ascii',1,4),'PNG')
-  assert.equal(icon.sizes,png.readUInt32BE(16)+'x'+png.readUInt32BE(20))
- }
+test('Android launch shortcuts stay within scope and preserve installed identity', () => {
+  const manifest = JSON.parse(read('app.webmanifest'))
+  for (const root of ['https://example.org/', 'https://example.org/Remiby/']) {
+    assert.equal(new URL(manifest.id, root).href, new URL(manifest.start_url, root).href)
+    assert.deepEqual(
+      manifest.shortcuts.map((item) => new URL(item.url, root).href),
+      [root + '#tasks', root + '#goods']
+    )
+  }
+  for (const icon of manifest.icons) {
+    const png = readFileSync(new URL(icon.src, import.meta.url))
+    assert.equal(png.toString('ascii', 1, 4), 'PNG')
+    assert.equal(icon.sizes, png.readUInt32BE(16) + 'x' + png.readUInt32BE(20))
+  }
 })
-test('guest mode never requests identity or sync on boot',()=>{
- const start=vm.runInNewContext(read('storage.js')+'\nstartPersonalSync',{activeAccount:''})
- assert.doesNotThrow(()=>start())
+test('guest mode never requests identity or sync on boot', () => {
+  const start = vm.runInNewContext(read('storage.js') + '\nstartPersonalSync', { activeAccount: '' })
+  assert.doesNotThrow(() => start())
 })

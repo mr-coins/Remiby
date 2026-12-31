@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ru">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><meta
+    name="referrer"
+    content="strict-origin"
+  /><meta name="robots" content="noindex" />
+  <title>Вход · Remiby</title
+  ><style>
+    body {
+      background: #f4f5fa;
+      display: grid;
+      place-content: center;
+      min-height: 90vh;
+      text-align: center;
+      color: #202337;
+      font: 16px system-ui;
+    }
+    img {
+      width: 68px;
+      border-radius: 20px;
+    }
+    h1 {
+      font-size: 26px;
+    }
+    p {
+      color: #606778;
+      max-width: 310px;
+    }
+    a {
+      color: #3546db;
+      text-decoration: none;
+    }
+    #back {
+      padding: 14px 20px;
+      border-radius: 20px;
+      background: #3146e7;
+      color: white;
+      display: inline-block;
+    }
+    #back[hidden] {
+      display: none;
+    }
+    #signin {
+      display: flex;
+      justify-content: center;
+    }
+  </style>
+  <main>
+    <img src="/192.png" alt="" />
+    <h1>Вход в Remiby</h1>
+    <p id="msg">Для синхронизации личных записей на ваших устройствах.</p>
+    <div id="signin"></div>
+    <a hidden id="back">Вернуться в Remiby</a>
+  </main>
+  <script>
+    const nonce = location.hash.slice(1)
+    history.replaceState(null, '', '/connect')
+    async function api(body) {
+      const r = await fetch('/api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-remiby': '1' },
+        body: JSON.stringify(body)
+      })
+      if (!r.ok) throw Error()
+      return r.json()
+    }
+    function fail() {
+      document.querySelector('#msg').textContent = 'Откройте вход заново из приложения.'
+    }
+    async function start() {
+      if (!/^[a-f0-9-]{36}$/.test(nonce)) return fail()
+      const { client } = await api({ op: 'accountStatus' })
+      const id = google.accounts.id
+      id.initialize({
+        client_id: client,
+        nonce,
+        auto_select: false,
+        callback: async ({ credential }) => {
+          try {
+            const { receipt } = await api({ op: 'google', action: 'handoff', credential, nonce })
+            document.querySelector('#signin').replaceChildren()
+            document.querySelector('#msg').textContent = 'Завершите вход на этом телефоне.'
+            const back = document.querySelector('#back')
+            back.href = 'intent://signin/' + receipt + '#Intent;scheme=remiby;package=dev.remiby.app;end'
+            back.hidden = false
+            location.href = back.href
+          } catch {
+            fail()
+          }
+        }
+      })
+      id.renderButton(document.querySelector('#signin'), {
+        theme: 'outline',
+        size: 'large',
+        shape: 'pill',
+        text: 'continue_with',
+        locale: 'ru'
+      })
+    }
+  </script>
+  <script
+    src="https://accounts.google.com/gsi/client"
+    async
+    onload="start().catch(fail)"
+    onerror="fail()"
+  ></script>
+</html>

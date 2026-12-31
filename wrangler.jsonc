@@ -6,6 +6,7 @@
     "nodejs_compat"
   ],
   "workers_dev": true,
+  "vars": { "GOOGLE_CLIENT_ID": "1089434352967-svdgaqpd6cp9gfftvo3jvnce4a5sn66t.apps.googleusercontent.com" },
   "d1_databases": [
     {
       "binding": "DB"

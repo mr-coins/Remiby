@@ -96,6 +96,7 @@ async function POST(req: Request) {
       .from(S)
       .where(and(eq(S.token, token), gt(S.expires, Date.now())))
   )[0]?.owner
+  if (['startSync', 'pair', 'makeCode'].includes(b.op)) return reply({}, 410)
   if (b.op === 'report') return report(env.DB, b)
   if (
     [
@@ -140,7 +141,7 @@ async function POST(req: Request) {
     return devices(req, env.DB, b, personal, !!google && !linked)
   }
   if (b.op === 'google') {
-    if (!['start', 'login'].includes(b.action)) return reply({}, 400)
+    if (!['start', 'login', 'handoff', 'finish'].includes(b.action)) return reply({}, 400)
     return googleSession(req, env.DB, client, b, undefined, current || null)
   }
   if (b.op === 'start') {
@@ -177,17 +178,15 @@ async function POST(req: Request) {
       ) || 'Web'
     const name = typeof b.name === 'string' ? b.name.trim().slice(0, 50) : ''
     const avatar = Number.isInteger(b.avatar) && b.avatar >= 0 && b.avatar < 17 ? b.avatar : 0
-    await db
-      .insert(M)
-      .values({
-        token: key,
-        publicId: uuid(),
-        owner: group.owner,
-        avatar,
-        device: platform,
-        joined: Date.now(),
-        name: name || 'Гость · ' + uuid().slice(-4)
-      })
+    await db.insert(M).values({
+      token: key,
+      publicId: uuid(),
+      owner: group.owner,
+      avatar,
+      device: platform,
+      joined: Date.now(),
+      name: name || 'Гость · ' + uuid().slice(-4)
+    })
     return reply({ key })
   }
   if (b.op === 'logout') {
