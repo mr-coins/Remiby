@@ -6,6 +6,9 @@ const read = path => readFileSync(new URL('./dist/' + path, import.meta.url), 'u
 const scope = 'https://remiby.stenya61.workers.dev/'
 const html = read('index.html')
 const manifest = JSON.parse(read('app.webmanifest'))
+const version = html.match(/app-(\d+)\.js/)[1]
+for (const match of html.matchAll(/(?:href|src)="[^"]+\?v=(\d+)"/g))
+  assert.equal(match[1],version,'Mixed release versions in web shell')
 const files = new Set()
 const handlers = {}
 const self = {registration:{scope}, addEventListener(type, fn){ handlers[type]=fn }, skipWaiting(){}}

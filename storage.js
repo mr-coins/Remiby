@@ -83,13 +83,19 @@ function schedulePersonalSync(delay = 700) {
 }
 async function exchangePersonal() {
   const checkpoint = personalCacheKey + '.base'
-  const previous = JSON.parse(localStorage.getItem(checkpoint) || '{"rev":-1,"data":{"tasks":[],"goods":[]}}')
+  if (activeAccount !== localStorage.getItem(accountKey)) return false
+  const priorCheckpoint = localStorage.getItem(checkpoint)
+  const previous = JSON.parse(priorCheckpoint || '{"rev":-1,"data":{"tasks":[],"goods":[]}}')
   const call = (payload) =>
     request('privateSync', { account: activeAccount, invite: null, space: '', ...payload })
   const remote = await call({ privateRev: previous.rev })
   if (activeAccount !== localStorage.getItem(accountKey)) return false
+  if (priorCheckpoint !== localStorage.getItem(checkpoint)) return false
   const target = family ? personal : db
+  // An inactive tab may receive the storage event after the network reply.
+  const persisted = localStorage.getItem(personalCacheKey)
   const local = personalRows(target)
+  if (persisted && !sameRows(personalRows(JSON.parse(persisted)), local)) return false
   const baseline = remote.data || previous.data
   const updated = remote.data ? reconcilePersonal(previous.data, local, baseline) : local
   if (!sameRows(local, updated)) {
@@ -146,14 +152,19 @@ function syncPersonal() {
     })
   return pendingSync
 }
+let reportingVisit = false, nextVisit = 0
 function countVisit() {
-  if (document.hidden || !navigator.onLine) return
+  if (document.hidden || !navigator.onLine || reportingVisit || Date.now() < nextVisit) return
   const key = personalCacheKey + '.visit',
     now = Date.now()
-  if (now - Number(localStorage.getItem(key) || 0) < 60000) return
+  nextVisit = Number(localStorage.getItem(key) || 0) + 60000
+  if (now < nextVisit) return
+  reportingVisit = true
+  nextVisit = now + 60000
   request('visit', { account: activeAccount, invite: null, space: '' })
     .then(() => localStorage.setItem(key, String(now)))
     .catch(() => {})
+    .finally(() => { reportingVisit = false })
 }
 function startPersonalSync() {
   if (!activeAccount || familyOrigin !== location.origin) return

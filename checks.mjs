@@ -627,3 +627,79 @@ test('guest mode never requests identity or sync on boot', () => {
   const start = vm.runInNewContext(read('storage.js') + '\nstartPersonalSync', { activeAccount: '' })
   assert.doesNotThrow(() => start())
 })
+
+test('Invalid snoozes cannot suppress other due alarms', () => run(`
+  const sent=[], mem=new Map([['snooze:a','{'],['snooze:b','null'],['snooze:c','{}']])
+  const localStorage={getItem:k=>mem.get(k),setItem:(k,v)=>mem.set(k,v),removeItem:k=>mem.delete(k)}
+  const ring=r=>sent.push(r.id),commit=()=>{}
+  db.tasks=['a','b','c','d'].map(id=>({id,at:Date.now()-1000}))
+  tick(); tick()
+  assert.equal(sent.join(''),'abcd')
+  assert.equal(mem.size,0)
+`))
+
+test('A delayed cloud reply cannot overwrite another tab’s personal changes', async () => {
+  for (const field of ['cache','cache.base']) {
+    const storage = new Map([['account','A']])
+    const changed={tasks:[],goods:[{id:'new',name:'Coffee'}]}
+    const ctx = {
+      activeAccount:'A', accountKey:'account', personalCacheKey:'cache',
+      localStorage:{getItem:k=>storage.get(k),setItem:()=>assert.fail('stale write')},
+      db:{tasks:[],goods:[]}, family:false, dialog:{open:false},
+      request:async()=>{
+        storage.set(field,JSON.stringify(field==='cache'?changed:{rev:2,data:changed}))
+        return {rev:1,data:{tasks:[],goods:[]}}
+      }
+    }
+    const exchange=vm.runInNewContext(read('storage.js')+'\nexchangePersonal',ctx)
+    assert.equal(await exchange(),false)
+  }
+})
+
+test('Visit accounting coalesces taps during pending requests', async () => {
+  const {promise,resolve}=Promise.withResolvers()
+  let calls=0
+  const ctx={
+    navigator:{onLine:true},document:{hidden:false},activeAccount:'a',personalCacheKey:'key',
+    localStorage:{getItem:()=>null,setItem(){}},request:()=>{calls++;return promise}
+  }
+  const count=vm.runInNewContext(read('storage.js')+'\ncountVisit',ctx)
+  for(let i=0;i<20;i++)count()
+  resolve()
+  await promise
+  count()
+  assert.equal(calls,1)
+})
+
+test('Edits made during a shared save are sent promptly using the new revision',async()=>{
+  const code=read('sharing.js')
+  const saves=[],timers=[]
+  const ctx={
+    db:{goods:[],tasks:[{name:'A'}]},family:true,invite:null,dirty:true,busySync:false,
+    rev:5,started:true,connected:true,pendingInvite:false,base:{},navigator:{onLine:true},
+    clearTimeout(){},setTimeout(fn,delay){timers.push({fn,delay})},structuredClone,
+    ru:x=>x,setStatus(){},showStartup(){},localStorage:{setItem(){}},$:()=>({}),
+    request:async(op,{data})=>{
+      assert.equal(op,'save')
+      saves.push([ctx.rev,data.tasks[0].name])
+      if(saves.length===1)ctx.db.tasks[0].name='B'
+      return {rev:ctx.rev+1}
+    }
+  }
+  const sync=vm.runInNewContext(code.slice(code.indexOf('const shareData'),code.indexOf('let offer'))+
+    code.slice(code.indexOf('let saveRetry'),code.indexOf('function showStartup'))+'\nsync',ctx)
+  await sync()
+  assert.equal(timers.length,1)
+  assert.ok(timers[0].delay<=500)
+  await timers[0].fn()
+  assert.deepEqual(saves,[[5,'A'],[6,'B']])
+  assert.equal(ctx.dirty,false)
+})
+
+test('Stale personal account never sends requests',async()=>{
+ const run=vm.runInNewContext(read('storage.js')+'\nexchangePersonal',{
+  accountKey:'account',personalCacheKey:'cache',activeAccount:'old',localStorage:{getItem:()=> 'new'},
+  request:()=>assert.fail('unexpected network call')
+ })
+ assert.equal(await run(),false)
+})

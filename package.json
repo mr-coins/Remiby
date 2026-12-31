@@ -10,7 +10,6 @@
     "test": "node --test checks.mjs device-checks.mjs locale-checks.mjs"
   },
   "dependencies": {
-    "bcryptjs": "3.0.3",
     "drizzle-orm": "0.45.2",
     "jose": "6.3.1"
   },

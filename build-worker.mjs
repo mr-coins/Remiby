@@ -1,8 +1,9 @@
-import { mkdirSync, readFileSync, writeFileSync, copyFileSync } from 'node:fs'
+import { readdirSync, unlinkSync, lstatSync, mkdirSync, readFileSync, writeFileSync, copyFileSync } from 'node:fs'
 import { transformSync } from 'esbuild'
 
 // GitHub Pages serves readable files. Cloudflare ships the same code in one script.
 mkdirSync('dist', { recursive: true })
+if (lstatSync('dist').isSymbolicLink()) throw Error('Refusing linked output directory')
 const read = f => readFileSync(f, 'utf8')
 const write = (f, data) => writeFileSync('dist/' + f, data)
 const pattern = /<script src="([a-z-]+\.js)\?v=(\d+)"><\/script>/g
@@ -11,6 +12,9 @@ const tags = Array.from(html.matchAll(pattern))
 const version = tags[0]?.[2]
 if (!version || !tags.every(tag => tag[2] === version) || tags.at(-1)[1] !== 'app.js')
   throw Error('Invalid scripts or inconsistent release')
+if (!read('AndroidManifest.xml').includes('android:versionCode="'+version+'"') ||
+    !read('MainActivity.java').includes('RemibyAndroid/'+version+'"'))
+  throw Error('Android and web versions differ')
 const minify = (source, loader) =>
   transformSync(source, {
     loader,
@@ -25,10 +29,8 @@ const script = 'app-' + version
 const style = 'style-' + version + '.css'
 const page = html.replace(pattern, (tag, file) => (file === 'app.js' ? tag.replace('app.js', script + '.js') : ''))
   .replace('style.css?',style+'?')
-write('app.js', minify(bundle, 'js'))
-write('style.css', minify(read('style.css'), 'css'))
-copyFileSync('dist/app.js','dist/'+script+'.js')
-copyFileSync('dist/style.css','dist/'+style)
+write(script+'.js', minify(bundle, 'js'))
+write(style, minify(read('style.css'), 'css'))
 write('index.html', page)
 write(
   'family.html',
@@ -59,3 +61,11 @@ write('example.html',page
   .replace(script+'.js','example-motion-'+version+'.js'))
 if(!process.argv.includes('--android')) copyFileSync('Remiby.apk','dist/Remiby.apk')
 for (const file of ['languages.js','policies.js','welcome.html','privacy.html','connect.html','insights.html','remiby.png','_headers']) copyFileSync(file,'dist/'+file)
+
+// Only generated versioned artifacts. Leave unrelated files and source assets alone.
+const current = new Set([script+'.js', style, 'example-motion-'+version+'.js'])
+for (const entry of readdirSync('dist', { withFileTypes: true })) {
+  if (!entry.isFile() || current.has(entry.name)) continue
+  if (/^(?:(?:app|example(?:-motion)?)-\d+\.js|style-\d+\.css)$/.test(entry.name))
+    unlinkSync('dist/'+entry.name)
+}

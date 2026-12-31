@@ -106,10 +106,11 @@ function toast(msg, action, label = ru('Отменить', 'Undo')) {
   hide = setTimeout(() => (notice.hidden = true), action ? 8000 : 3500)
 }
 function commit() {
-  if (family && JSON.stringify(personal) !== privateSnapshot) {
+  const snapshot = family ? JSON.stringify(personal) : null
+  if (family && snapshot !== privateSnapshot) {
     try {
-      localStorage.setItem(personalCacheKey, JSON.stringify(personal))
-      privateSnapshot = JSON.stringify(personal)
+      localStorage.setItem(personalCacheKey, snapshot)
+      privateSnapshot = snapshot
     } catch {
       alert(ru('Не удалось сохранить на устройстве', 'Device storage full'))
     }
@@ -2275,7 +2276,10 @@ async function notifyAlarm(r) {
   if (!permitted() || !navigator.serviceWorker) return false
   try {
     const stamp = r.noticeStamp = crypto.randomUUID()
-    const sw = await navigator.serviceWorker.ready
+    const sw = navigator.serviceWorker.getRegistration
+      ? await navigator.serviceWorker.getRegistration()
+      : await navigator.serviceWorker.ready
+    if (!sw) return false
     if (!queue.includes(r)) return false
     const options = {
       body: 'Remiby · ' + alarmDetails(r),
@@ -2324,12 +2328,18 @@ function alertForMe(r) {
   )
 }
 function tick() {
+  const now = Date.now()
   if (!db.muted)
     for (const r of family ? [...db.tasks, ...personal.tasks] : db.tasks) {
       const key = 'snooze:' + r.id
       const cached = localStorage.getItem(key)
       if (!cached) continue
-      const delay = JSON.parse(cached)
+      let delay
+      try { delay = JSON.parse(cached) } catch { /* Only discard the invalid snooze. */ }
+      if (!Number.isFinite(delay?.until) || !Number.isFinite(delay.at)) {
+        localStorage.removeItem(key)
+        continue
+      }
       if (
         r.done ||
         signalMode(r) === 'off' ||
@@ -2339,7 +2349,7 @@ function tick() {
         localStorage.removeItem(key)
         continue
       }
-      if (delay.until <= Date.now()) {
+      if (delay.until <= now) {
         localStorage.removeItem(key)
         ring({
           ...r,
@@ -2351,18 +2361,19 @@ function tick() {
   if (family) {
     let changed = false
     for (const r of [...personal.tasks, ...personal.goods]) {
-      if (r.done && r.repeat && r.next && r.next <= Date.now()) {
+      if (r.done && r.repeat && r.next && r.next <= now) {
         r.done = 0
+        r.added = now
         changed = true
       }
       if (r.todo || !r.at || r.done) continue
-      if (r.repeat && r.at <= Date.now() && (r.fired || signalMode(r) === 'off' || db.muted)) {
+      if (r.repeat && r.at <= now && (r.fired || signalMode(r) === 'off' || db.muted)) {
         r.at = nextTime(r.at, r.repeat)
         r.fired = false
         changed = true
         continue
       }
-      if (r.fired || alertTime(r) > Date.now() || db.muted) continue
+      if (r.fired || alertTime(r) > now || db.muted) continue
       r.fired = true
       changed = true
       ring({ ...r, isPrivate: true })
@@ -2373,14 +2384,14 @@ function tick() {
   let changed = false
   if (!invite)
     for (const g of [...db.goods, ...db.tasks.filter(x => x.todo)])
-      if (g.done && g.repeat && g.next && g.next <= Date.now()) {
+      if (g.done && g.repeat && g.next && g.next <= now) {
         g.done = 0
-        g.added = Date.now()
+        g.added = now
         changed = true
       }
   if (!invite)
     for (const r of db.tasks)
-      if (!r.todo && !r.done && r.at && r.repeat && r.at <= Date.now()) {
+      if (!r.todo && !r.done && r.at && r.repeat && r.at <= now) {
         const last = r.at
         r.at = nextTime(last, r.repeat)
         r.last = last
@@ -2401,13 +2412,13 @@ function tick() {
       if (
         signalMode(r) !== 'off' &&
         !db.muted &&
-        Date.now() - r.last < 86400000 &&
+        now - r.last < 86400000 &&
         localStorage.getItem('alarm:' + r.id) !== String(r.last)
       )
         ring({ ...r, occurrence: true })
     }
   if (db.muted) return
-  const due = db.tasks.filter(r => !r.todo && alertForMe(r) && !r.done && !r.fired && alertTime(r) <= Date.now())
+  const due = db.tasks.filter(r => !r.todo && alertForMe(r) && !r.done && !r.fired && alertTime(r) <= now)
   if (!due.length) return
   for (const r of due) {
     r.fired = true
@@ -2579,7 +2590,7 @@ navigator.serviceWorker?.addEventListener('message', e => {
 window.onstorage = e => {
   if(e.key===accountKey && (e.newValue||'')!==activeAccount)return location.reload()
   if (family && e.key === personalCacheKey && e.newValue) {
-    personal = JSON.parse(e.newValue)
+    personal = JSON.parse(localStorage.getItem(personalCacheKey) || e.newValue)
     privateSnapshot = JSON.stringify(personal)
     render()
   }

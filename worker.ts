@@ -74,7 +74,8 @@ function clean(rows: any[], tasks: boolean) {
 async function POST(req: Request) {
   if (req.headers.get('x-remiby') !== '1' || req.headers.get('sec-fetch-site') === 'cross-site')
     return reply({}, 403)
-  const b = (await req.json()) as any
+  const b = await req.json<any>().catch(() => null)
+  if (!b || typeof b.op !== 'string') return reply({}, 400)
   const client = env.GOOGLE_CLIENT_ID || process.env.GOOGLE_CLIENT_ID || ''
   const db = getDb(),
     guest = typeof b.invite === 'string'
@@ -378,7 +379,13 @@ async function POST(req: Request) {
   if (!family) return reply({}, 403)
   const self = member?.publicId || 'owner'
   const roster = await db
-    .select({ id: M.publicId, name: M.name, avatar: M.avatar, scope: M.scope })
+    .select({
+      id: M.publicId, name: M.name, avatar: M.avatar, scope: M.scope,
+      ...(!guest && b.op !== 'save' ? {
+        token: M.publicId, finish: M.finish, edit: M.editing, remove: M.deleting,
+        device: M.device, joined: M.joined
+      } : {})
+    })
     .from(M)
     .where(eq(M.owner, owner))
   if (b.op === 'save') {
@@ -458,23 +465,7 @@ async function POST(req: Request) {
     if (!changed.length) return reply({}, 409)
     return reply({ rev: b.rev + 1 })
   }
-  const members = guest
-    ? undefined
-    : await db
-        .select({
-          id: M.publicId,
-          name: M.name,
-          token: M.publicId,
-          finish: M.finish,
-          scope: M.scope,
-          edit: M.editing,
-          remove: M.deleting,
-          device: M.device,
-          joined: M.joined,
-          avatar: M.avatar
-        })
-        .from(M)
-        .where(eq(M.owner, owner))
+  const members = guest ? undefined : roster
   const registered =
     !guest && !!(await env.DB.prepare('SELECT 1 FROM google_accounts WHERE id=?').bind(current).first())
   const data =
@@ -518,6 +509,13 @@ const schema = [
   'CREATE INDEX IF NOT EXISTS people_by_owner ON members(owner)'
 ]
 let ready: Promise<unknown> | undefined
+function ensureSchema() {
+  ready ??= env.DB.batch(schema.map(s => env.DB.prepare(s))).catch((error: Error) => {
+    ready = undefined
+    throw error
+  })
+  return ready
+}
 export default {
   async fetch(request: Request) {
     const url = new URL(request.url)
@@ -528,11 +526,7 @@ export default {
     if (request.headers.get('origin') && request.headers.get('origin') !== url.origin) return reply({}, 403)
     if (Number(request.headers.get('content-length')) > 1000000) return reply({}, 413)
     try {
-      ready ??= env.DB.batch(schema.map((s) => env.DB.prepare(s))).catch((e: Error) => {
-        ready = undefined
-        throw e
-      })
-      await ready
+      await ensureSchema()
       return await POST(request)
     } catch {
       return reply({ error: 'Unavailable' }, 503)
@@ -559,7 +553,9 @@ async function planRequest(req: Request, url: URL) {
   )
     return out({}, 400)
   try {
-    const { text, now, audio, lang } = (await req.json()) as any
+    const body = await req.json<any>().catch(() => null)
+    if (!body) return out({}, 400)
+    const { text, now, audio, lang } = body
     const speech = typeof audio === 'string' && audio.startsWith('UklGR') && audio.length <= 8000000
     if (
       !speech &&
@@ -571,11 +567,7 @@ async function planRequest(req: Request, url: URL) {
         !Number.isFinite(Date.parse(now)))
     )
       return out({}, 400)
-    ready ??= env.DB.batch(schema.map((s) => env.DB.prepare(s))).catch((e: Error) => {
-      ready = undefined
-      throw e
-    })
-    await ready
+    await ensureSchema()
     const bucket = Math.floor(Date.now() / 600000)
     const address = req.headers.get('cf-connecting-ip') || 'local'
     const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(bucket + ':' + address))

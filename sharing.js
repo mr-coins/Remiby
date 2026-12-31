@@ -73,9 +73,19 @@ async function request(op, extra = {}) {
 function markFired() {
   for (const r of db.tasks) r.fired = localStorage.getItem('alarm:' + r.id) === String(r.at)
 }
+// Polling backs off while idle. Writes and conflicts must not wait for the next poll.
+let saveRetry
+function retrySharedWrite(delay) {
+  clearTimeout(saveRetry)
+  saveRetry = setTimeout(() => {
+    if (dirty) return sync()
+  }, delay)
+}
 async function sync(rotate = false) {
   if (!family || busySync || (!dirty && dialog.open && !$('#share') && !invite && !rotate)) return
+  clearTimeout(saveRetry)
   busySync = true
+  let retryDelay = 5000
   try {
     if (!started) {
       if (link) {
@@ -136,7 +146,6 @@ async function sync(rotate = false) {
       }
       $('.visibility').hidden = false
       markFilter()
-      if (peopleChanged && connected && invite && $('#joinList') === null && !dialog.open) render()
       const changed =
         offer !== res.offer ||
         peopleChanged ||
@@ -152,7 +161,7 @@ async function sync(rotate = false) {
       canFinish = res.finish
       rev = res.rev
       if (changed) {
-        render()
+        if (!res.data) render()
         if (dialog.open && $('#share') && !content.inert) familyMenu()
       }
       if (res.data) {
@@ -163,6 +172,7 @@ async function sync(rotate = false) {
         render()
       }
     }
+    retryDelay = 100
     connected = true
     showStartup('ready')
     localStorage.setItem('remiby.home', invite ? 'guest' : 'owner')
@@ -182,6 +192,7 @@ async function sync(rotate = false) {
       dialog.close()
       toast(ru('Права изменились. Действие не сохранено.', 'Permissions changed. Action was not saved.'))
     } else if (e.message === '409') {
+      retryDelay = 500
       rev = -1
       setStatus(ru('Объединяю изменения…', 'Merging…'))
     } else if (!invite && space && !dirty && ['401','403'].includes(e.message)) {
@@ -201,6 +212,7 @@ async function sync(rotate = false) {
     } else setStatus(ru('Нет синхронизации. Не закрывайте страницу.', 'Not synced. Keep the page open.'))
   } finally {
     busySync = false
+    if (dirty && navigator.onLine) retrySharedWrite(retryDelay)
   }
 }
 function showStartup(state) {
@@ -299,7 +311,7 @@ function startFamily() {
   let idleDelay=10000
   const repeatSync = async () => {
     const previous=rev
-    if (!waiting && (!document.hidden || dirty)) await sync()
+    if (!waiting && navigator.onLine && (!document.hidden || dirty)) await sync()
     idleDelay = previous!==rev ? 10000 : Math.min(idleDelay*2,90000)
     setTimeout(repeatSync, dirty ? 5000 : document.hasFocus() ? idleDelay : 90000)
   }
