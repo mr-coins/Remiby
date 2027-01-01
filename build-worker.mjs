@@ -1,5 +1,6 @@
 import { readdirSync, unlinkSync, lstatSync, mkdirSync, readFileSync, writeFileSync, copyFileSync } from 'node:fs'
 import { transformSync } from 'esbuild'
+import { createHash } from 'node:crypto'
 
 // GitHub Pages serves readable files. Cloudflare ships the same code in one script.
 mkdirSync('dist', { recursive: true })
@@ -60,7 +61,7 @@ write('example.html',page
   .replace('<link rel="manifest" href="app.webmanifest">','<meta name="robots" content="noindex"><meta http-equiv="Content-Security-Policy" content="connect-src \'none\';worker-src \'none\';form-action \'none\'">')
   .replace(script+'.js','example-motion-'+version+'.js'))
 if(!process.argv.includes('--android')) copyFileSync('Remiby.apk','dist/Remiby.apk')
-for (const file of ['reach.js','admin.js','languages.js','policies.js','welcome.html','privacy.html','connect.html','insights.html','remiby.png','_headers']) copyFileSync(file,'dist/'+file)
+for (const file of ['reach.js','admin.js','languages.js','policies.js','welcome.html','privacy.html','connect.html','insights.html','remiby.png']) copyFileSync(file,'dist/'+file)
 
 // Only generated versioned artifacts. Leave unrelated files and source assets alone.
 const current = new Set([script+'.js', style, 'example-motion-'+version+'.js'])
@@ -75,3 +76,20 @@ write('_redirects', '/android /Remiby.apk 302\n')
 
 write('robots.txt','User-agent: *\nAllow: /\nSitemap: https://remiby.stenya61.workers.dev/sitemap.xml\n')
 write('sitemap.xml','<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://remiby.stenya61.workers.dev/welcome</loc></url><url><loc>https://remiby.stenya61.workers.dev/privacy</loc></url></urlset>')
+
+// Hash the theme bootstrap as parsed by HTML, including normalized line endings.
+const bootstrap = page.match(/<script>([\s\S]*?)<\/script>/)?.[1]
+if (!bootstrap) throw Error('Missing theme bootstrap')
+const digest = createHash('sha256').update(bootstrap.replace(/\r\n?/g, '\n')).digest('base64')
+const policy = [
+  "script-src 'self' 'sha256-" + digest + "' https://accounts.google.com/gsi/client",
+  "frame-src 'self' https://accounts.google.com/gsi/",
+  "worker-src 'self'",
+  "object-src 'none'",
+  "base-uri 'none'"
+].join('; ')
+let headers = read('_headers')
+for (const route of ['/','/family']) {
+  headers += '\n'+route+'\n  Cache-Control: no-cache\n  Content-Security-Policy: '+policy+'\n'
+}
+write('_headers', headers + '\n/sw.js\n  Cache-Control: no-cache\n')

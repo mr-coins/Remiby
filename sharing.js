@@ -14,8 +14,7 @@ let selfId = 'owner',
   joining = null
 let access = { scope: 'both', edit: false, remove: false, complete: false },
   pendingInvite = false
-let registered = false,
-  members = [],
+let members = [],
   canFinish = false,
   link = '',
   label = '',
@@ -64,7 +63,7 @@ async function request(op, extra = {}) {
     method: 'POST',
     cache: 'no-store',
     headers: { 'Content-Type': 'application/json', 'x-remiby': '1' },
-    body: JSON.stringify({ op, space, invite, rev, scope: access.scope, ...extra }),
+    body: JSON.stringify({ op, space, invite, rev, expectedCode: !invite && ['open','save'].includes(op) ? code : undefined, scope: access.scope, ...extra }),
     signal: AbortSignal.timeout(12000)
   })
   if (!response.ok) throw Error(String(response.status))
@@ -74,7 +73,7 @@ function markFired() {
   for (const r of db.tasks) r.fired = localStorage.getItem('alarm:' + r.id) === String(r.at)
 }
 // Polling backs off while idle. Writes and conflicts must not wait for the next poll.
-let saveRetry
+let saveRetry, blockedWrite = false, startupRetry, retriedStartup = false
 function retrySharedWrite(delay) {
   clearTimeout(saveRetry)
   saveRetry = setTimeout(() => {
@@ -84,6 +83,7 @@ function retrySharedWrite(delay) {
 async function sync(rotate = false) {
   if (!family || busySync || (!dirty && dialog.open && !$('#share') && !invite && !rotate)) return
   clearTimeout(saveRetry)
+  clearTimeout(startupRetry)
   busySync = true
   let retryDelay = 5000
   try {
@@ -108,6 +108,7 @@ async function sync(rotate = false) {
       started = true
     }
     if (dirty && rev >= 0 && !rotate) {
+      blockedWrite = false
       const data = copyData()
       const res = await request('save', { data })
       base = data
@@ -115,6 +116,11 @@ async function sync(rotate = false) {
       dirty = JSON.stringify(data) !== JSON.stringify(shareData())
     } else {
       const res = await request(rotate ? 'rotate' : 'open', { create: false })
+      if (!invite && dirty && code && res.code !== code) {
+        dirty = false
+        dialog.close()
+        alert(ru('Список изменился. Проверьте записи.', 'List changed. Review items.'))
+      }
       const rightsChanged = JSON.stringify(access) !== JSON.stringify(res.rights)
       if (invite && rightsChanged) {
         dialog.close()
@@ -154,7 +160,6 @@ async function sync(rotate = false) {
         JSON.stringify(members) !== JSON.stringify(res.members || []) ||
         canFinish !== res.finish
       offer = res.offer
-      registered = res.registered
       members = res.members || []
       code = res.code
       label = res.label
@@ -173,6 +178,7 @@ async function sync(rotate = false) {
       }
     }
     retryDelay = 100
+    const firstOpen = !connected
     connected = true
     showStartup('ready')
     localStorage.setItem('remiby.home', invite ? 'guest' : 'owner')
@@ -181,20 +187,38 @@ async function sync(rotate = false) {
       pendingInvite = false
       familyMenu()
     }
+    if (firstOpen) restoreSettings()
     $('.columns').inert = false
     $('.intro').inert = false
     setStatus(dirty ? ru('Сохраняю…', 'Saving…') : ru('Синхронизировано', 'Synced'))
   } catch (e) {
-    if(!connected)showStartup(['401','403'].includes(e.message)?'denied':'error')
-    if (!invite && e.message === '410') {
+    if (!invite && !link && e.message === '410') {
       dirty = false
       return await returnToLists(!!pendingInvite)
     }
-    if (invite && dirty && ['403', '412'].includes(e.message)) {
+    if (!connected && !['401','403','410'].includes(e.message)) {
+      rev = -1
+      const temporary = ['TimeoutError','AbortError','TypeError'].includes(e.name) || /^5\d\d$/.test(e.message)
+      if (temporary && !retriedStartup && navigator.onLine && started) {
+        retriedStartup = true
+        startupRetry = setTimeout(() => sync(), 1000)
+      } else showStartup('error')
+      return
+    }
+    if (dirty && (e.message === '412' || (invite && e.message === '403'))) {
       dirty = false
       rev = -1
       dialog.close()
+      setTimeout(() => sync(), 0)
       toast(ru('Права изменились. Действие не сохранено.', 'Permissions changed. Action was not saved.'))
+    } else if (e.message === '413' || e.message === '400') {
+      blockedWrite = true
+      retryDelay = 0
+      const message = e.message === '413'
+        ? ru('Список слишком большой для синхронизации','List too large to sync')
+        : ru('Не удалось сохранить. Проверьте записи.', 'Unable to save. Check items.')
+      $('#syncStatus').textContent = message
+      $('.familyBar').hidden = false
     } else if (e.message === '409') {
       retryDelay = 500
       rev = -1
@@ -202,7 +226,7 @@ async function sync(rotate = false) {
     } else if (!invite && space && !dirty && ['401','403'].includes(e.message)) {
       sessionStorage.removeItem('remiby.space')
       location.replace('/family?resume='+Date.now()+'#own')
-    } else if (['401', '403'].includes(e.message)) {
+    } else if (['401', '403', '410'].includes(e.message)) {
       connected = false
       showStartup('denied')
       db.tasks = []
@@ -216,7 +240,7 @@ async function sync(rotate = false) {
     } else setStatus(ru('Нет синхронизации. Не закрывайте страницу.', 'Not synced. Keep the page open.'))
   } finally {
     busySync = false
-    if (dirty && navigator.onLine) retrySharedWrite(retryDelay)
+    if (dirty && navigator.onLine && retryDelay) retrySharedWrite(retryDelay)
   }
 }
 function showStartup(state) {
@@ -229,9 +253,13 @@ function showStartup(state) {
   panel.querySelector('span').textContent=state==='loading'?ru('Загружаем списки…','Loading lists…'):
     state==='denied'?ru('Нет доступа к списку','List unavailable'):ru('Не удалось загрузить списки','Could not load lists')
   retry.hidden=state==='loading'
+  const personalLink=panel.querySelector('a')
+  personalLink.hidden=state!=='error'
+  personalLink.textContent=ru('Открыть личное','Open private list')
   retry.textContent=state==='denied'?ru('Открыть личное','Open private list'):ru('Повторить','Retry')
   retry.onclick=()=>{
     if(state==='denied'){location.assign('/?personal');return}
+    retriedStartup=false
     showStartup('loading')
     sync()
   }
@@ -315,7 +343,7 @@ function startFamily() {
   let idleDelay=10000
   const repeatSync = async () => {
     const previous=rev
-    if (!waiting && navigator.onLine && (!document.hidden || dirty)) await sync()
+    if (!waiting && !blockedWrite && navigator.onLine && (!document.hidden || dirty)) await sync()
     idleDelay = previous!==rev ? 10000 : Math.min(idleDelay*2,90000)
     setTimeout(repeatSync, dirty ? 5000 : document.hasFocus() ? idleDelay : 90000)
   }
@@ -687,9 +715,14 @@ function memberCard(m) {
   }
 }
 async function returnToLists(show = true) {
+  const result = await request('spaces', { invite: null, space: '' }).catch(() => null)
+  if (!result || !Array.isArray(result.spaces)) {
+    if (!connected) return showStartup('error')
+    return location.replace('/?personal')
+  }
+  const { primary, spaces } = result
   sessionStorage.removeItem(inviteKey)
   sessionStorage.removeItem('remiby.space')
-  const { primary, spaces } = await request('spaces', { invite: null, space: '' }).catch(() => ({}))
   if (primary || spaces?.length) {
     if (!primary) sessionStorage.setItem('remiby.space', spaces[0].id)
     localStorage.setItem('remiby.shared','yes')

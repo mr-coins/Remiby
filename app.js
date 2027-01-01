@@ -2608,9 +2608,14 @@ view()
 reach('opened')
 startFamily()
 startPersonalSync()
-const returnToSync=sessionStorage.getItem('remiby.openSync')==='1'
-sessionStorage.removeItem('remiby.openSync')
-if(!changingHome && (returnToSync||(!family && location.search==='?account')))settings()
+// Restore account settings only after the first list response has populated the UI.
+function restoreSettings() {
+  if (changingHome) return
+  const resume = sessionStorage.getItem('remiby.openSync') === '1'
+  sessionStorage.removeItem('remiby.openSync')
+  if (!dialog.open && (resume || (!family && location.search === '?account'))) settings()
+}
+if (!family) restoreSettings()
 tick()
 setInterval(tick, 2000)
 setInterval(() => {

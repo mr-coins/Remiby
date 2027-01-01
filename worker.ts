@@ -47,7 +47,7 @@ function clean(rows: any[], tasks: boolean) {
       done: Number(r.done) || 0,
       priority: [1, 2, 3].includes(r.priority) ? r.priority : 0
     }
-    if (tasks && !Number.isSafeInteger(r.at)) throw Error()
+    if (tasks && (!Number.isSafeInteger(r.at) || !Number.isFinite(new Date(r.at).getTime()))) throw Error()
     return tasks
       ? {
           ...common,
@@ -162,7 +162,7 @@ async function POST(req: Request) {
   }
   if (b.op === 'join') {
     const [group] = await db
-      .select()
+      .select({owner:F.owner})
       .from(F)
       .where(eq(F.code, String(b.link)))
     if (!group) return reply({}, 403)
@@ -222,11 +222,13 @@ async function POST(req: Request) {
       .slice(0, 40)
     if (!name) return reply({}, 400)
     const id = 'space:' + uuid()
-    const result = await env.DB.prepare(
-      'INSERT OR IGNORE INTO remiby_spaces(id,host,name,created) SELECT ?,?,?,? WHERE (SELECT count(*) FROM remiby_spaces WHERE host=?)<30'
-    )
-      .bind(id, current, name, Date.now(), current)
-      .run()
+    const [result] = await env.DB.batch([
+      env.DB.prepare(
+        'INSERT OR IGNORE INTO remiby_spaces(id,host,name,created) SELECT ?,?,?,? WHERE (SELECT count(*) FROM remiby_spaces WHERE host=?)<30'
+      ).bind(id, current, name, Date.now(), current),
+      env.DB.prepare('INSERT INTO families(owner,code) SELECT id,? FROM remiby_spaces WHERE id=? AND host=?')
+        .bind(uuid(),id,current)
+    ])
     return result.meta.changes ? reply({ id }) : reply({}, 409)
   }
   let owner = guest ? member?.owner : current
@@ -258,9 +260,7 @@ async function POST(req: Request) {
     const batch = await env.DB.batch([
       ...['members','remiby_profiles','remiby_transfers'].map(table =>
         env.DB.prepare('DELETE FROM '+table+' WHERE owner=?'+guard).bind(owner,...params)),
-      owner === current
-        ? env.DB.prepare('INSERT OR REPLACE INTO closed_primary(owner) SELECT owner FROM families WHERE owner=? AND revision=? AND code=?').bind(...params)
-        : env.DB.prepare('DELETE FROM remiby_spaces WHERE host=? AND id=?'+guard).bind(current,owner,...params),
+      env.DB.prepare('DELETE FROM remiby_spaces WHERE host=? AND id=?'+guard).bind(current,owner,...params),
       env.DB.prepare('DELETE FROM families WHERE owner=? AND revision=? AND code=?').bind(...params)
     ])
     return batch[batch.length-1].meta.changes ? reply({ ok:true }) : reply({},409)
@@ -334,8 +334,7 @@ async function POST(req: Request) {
       env.DB.prepare(
         'INSERT OR REPLACE INTO remiby_profiles(owner,name,avatar) SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM families WHERE owner=? AND code=?)'
       ).bind(current, member.name, member.avatar, current, newCode),
-      env.DB.prepare('DELETE FROM remiby_spaces WHERE id=?' + guard).bind(owner, current, newCode),
-      env.DB.prepare('DELETE FROM sessions WHERE owner=?' + guard).bind(owner, current, newCode)
+      env.DB.prepare('DELETE FROM remiby_spaces WHERE id=?' + guard).bind(owner, current, newCode)
     ])
     return results[0].meta.changes ? reply({ ok: true }) : reply({}, 409)
   }
@@ -365,18 +364,8 @@ async function POST(req: Request) {
     complete: !guest || !!member.finish
   }
   const visible = (k: string) => scope === 'both' || scope === k
-  if (!guest && b.op === 'open') {
-    if (owner === current && b.create === true) {
-      await env.DB.batch([
-        env.DB.prepare('DELETE FROM closed_primary WHERE owner=?').bind(owner),
-        env.DB.prepare('INSERT OR IGNORE INTO families(owner,code) VALUES(?,?)').bind(owner,uuid())
-      ])
-    } else if (owner !== current) {
-      await env.DB.prepare(
-        'INSERT OR IGNORE INTO families(owner,code) SELECT ?,? WHERE EXISTS(SELECT 1 FROM remiby_spaces WHERE id=? AND host=?)'
-      ).bind(owner,uuid(),owner,current).run()
-    }
-  }
+  if (!guest && b.op === 'open' && owner === current && b.create === true)
+    await env.DB.prepare('INSERT OR IGNORE INTO families(owner,code) VALUES(?,?)').bind(owner,uuid()).run()
   if (['profile', 'rotate', 'rename', 'grant', 'remove'].includes(b.op)) {
     if (guest) return reply({}, 403)
     const match = and(eq(M.publicId, b.token || ''), eq(M.owner, owner))
@@ -421,7 +410,18 @@ async function POST(req: Request) {
         .set({ finish: b.finish === true ? 1 : 0 })
         .where(match)
   }
-  const [family] = await db.select().from(F).where(where)
+  // Avoid materializing a large payload when only the roster has changed.
+  const seen = b.op === 'open' && Number.isSafeInteger(b.rev) && (!guest || b.scope === scope) ? b.rev : -1
+  const expected = !guest && typeof b.expectedCode === 'string' ? b.expectedCode : ''
+  let family = await env.DB.prepare(
+    "SELECT code,revision,CASE WHEN revision<>? OR (?<>'' AND code<>?) THEN payload END AS payload FROM families WHERE owner=?"
+  ).bind(seen,expected,expected,owner).first<{code:string,revision:number,payload:string|null}>()
+  // Older releases could leave an empty named list if navigation was interrupted.
+  if (!family && !guest && b.op === 'open' && owner !== current) {
+    await env.DB.prepare('INSERT OR IGNORE INTO families(owner,code) SELECT id,? FROM remiby_spaces WHERE id=? AND host=?')
+      .bind(uuid(),owner,current).run()
+    family = await env.DB.prepare('SELECT code,revision,payload FROM families WHERE owner=?').bind(owner).first()
+  }
   if (!family) return reply({}, !guest && b.op === 'open' ? 410 : 403)
   const self = member?.publicId || 'owner'
   const roster = await db
@@ -435,12 +435,13 @@ async function POST(req: Request) {
     .from(M)
     .where(eq(M.owner, owner))
   if (b.op === 'save') {
+    if (expected && expected !== family.code) return reply({},412)
     if (b.rev !== family.revision) return reply({}, 409)
     if (guest && (b.scope || 'both') !== scope) return reply({}, 412)
     let payload
     try {
       const data = { tasks: clean(b.data.tasks, true), goods: clean(b.data.goods, false) }
-      const old = JSON.parse(family.payload)
+      const old = JSON.parse(family.payload!)
       for (const k of ['tasks', 'goods'] as const) {
         if (!visible(k)) {
           if (data[k].length) return reply({}, 403)
@@ -506,18 +507,17 @@ async function POST(req: Request) {
     const changed = await db
       .update(F)
       .set({ payload, revision: b.rev + 1 })
-      .where(and(where, eq(F.revision, b.rev)))
+      .where(and(where, eq(F.revision, b.rev),eq(F.code,family.code),
+        guest ? sql`EXISTS(SELECT 1 FROM members WHERE owner=${owner} AND token=${member.token}
+          AND scope=${scope} AND editing=${member.editing} AND deleting=${member.deleting} AND finish=${member.finish})`
+        : sql`EXISTS(SELECT 1 FROM sessions WHERE token=${token} AND owner=${current} AND expires>${Date.now()})`
+      ))
       .returning({ revision: F.revision })
     if (!changed.length) return reply({}, 409)
     return reply({ rev: b.rev + 1 })
   }
   const members = guest ? undefined : roster
-  const registered =
-    !guest && !!(await env.DB.prepare('SELECT 1 FROM google_accounts WHERE id=?').bind(current).first())
-  const data =
-    family.revision === b.rev && (!guest || (b.scope || 'both') === scope)
-      ? undefined
-      : JSON.parse(family.payload)
+  const data = family.payload == null ? undefined : JSON.parse(family.payload)
   if (data) for (const k of ['tasks', 'goods']) if (!visible(k)) data[k] = []
   const hostProfile = (await env.DB.prepare('SELECT name,avatar FROM remiby_profiles WHERE owner=?')
     .bind(owner)
@@ -531,7 +531,6 @@ async function POST(req: Request) {
     offer: guest ? hand?.recipient === self : hand?.recipient || null,
     self,
     roster: roster.map(({ id, name, avatar }) => ({ id, name, avatar })),
-    registered,
     rights,
     members,
     code: guest ? undefined : family.code,
@@ -543,7 +542,6 @@ async function POST(req: Request) {
 }
 const schema = [
   ...authSchema,
-  'CREATE TABLE IF NOT EXISTS closed_primary(owner TEXT PRIMARY KEY)',
   ...deviceSchema,
   privateSchema,
   ...metricSchema,
@@ -551,7 +549,6 @@ const schema = [
   'CREATE TABLE IF NOT EXISTS remiby_spaces(id TEXT PRIMARY KEY,host TEXT NOT NULL,name TEXT NOT NULL COLLATE NOCASE,created INTEGER NOT NULL,UNIQUE(host,name))',
   'CREATE TABLE IF NOT EXISTS remiby_transfers(owner TEXT PRIMARY KEY,recipient TEXT NOT NULL,expires INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS families(owner TEXT PRIMARY KEY,code TEXT UNIQUE NOT NULL,revision INTEGER NOT NULL DEFAULT 0,payload TEXT NOT NULL DEFAULT \'{"tasks":[],"goods":[]}\')',
-  'CREATE TABLE IF NOT EXISTS accounts(email TEXT PRIMARY KEY,owner TEXT NOT NULL UNIQUE,hash TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS attempts(id TEXT PRIMARY KEY,count INTEGER NOT NULL)',
   "CREATE TABLE IF NOT EXISTS members(token TEXT PRIMARY KEY,owner TEXT NOT NULL,name TEXT NOT NULL,finish INTEGER NOT NULL DEFAULT 0,public_id TEXT NOT NULL UNIQUE,device TEXT NOT NULL DEFAULT '',joined INTEGER NOT NULL DEFAULT 0,avatar INTEGER NOT NULL DEFAULT 0,scope TEXT NOT NULL DEFAULT 'both',editing INTEGER NOT NULL DEFAULT 0,deleting INTEGER NOT NULL DEFAULT 0)",
   'CREATE INDEX IF NOT EXISTS people_by_owner ON members(owner)'

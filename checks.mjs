@@ -856,9 +856,27 @@ test('Guest lists stay isolated through first login, second device, identical na
   await check(returning,{space:y},'Y')
   await check(adopted,{},'C')
   const fresh = await api(merged,'open',{create:true})
+  await api(merged,'save',{rev:0,expectedCode:first,data:primary.data},412)
+  const stale = await api(returning,'open',{rev:0,expectedCode:first})
+  assert.deepEqual(stale.data.goods,[])
+  const unchanged = await api(returning,'open',{rev:0,expectedCode:fresh.code})
+  assert.equal(unchanged.data,undefined)
   assert.notEqual(fresh.code,first)
   assert.deepEqual(fresh.data.goods,[])
   await api(returning,'deleteSpace',{code:first,rev:0},409)
+  const recipient = await guest()
+  const accepted = await api(recipient,'join',{link:fresh.code,name:'Recipient'})
+  const joined = await api(recipient,'open',{invite:accepted.key})
+  const newItem = {id:crypto.randomUUID(),name:'Milk'}
+  await api(recipient,'save',{rev:joined.rev,invite:accepted.key,data:{tasks:[],goods:[newItem]}})
+  await api(merged,'offer',{to:joined.self})
+  await api(recipient,'acceptOwner',{invite:accepted.key})
+  await check(recipient,{},'Milk')
+  await api(merged,'open',{},410)
+  assert.equal((await api(merged,'accountStatus')).ownedLists,2)
+  await check(returning,{space:x},'X')
+  await check(merged,{space:y},'Y')
+  await api(merged,'join',{link:fresh.code},403)
   sql.close()
 })
 
@@ -879,4 +897,14 @@ test('Opening sharing never creates a list before submit', async () => {
     if(primary)elements['#newSpace'].onclick()
     assert.equal(typeof elements['#spaceForm'].onsubmit,'function')
   }
+})
+
+test('Concurrent shared edits preserve distinct quantities and do not mutate the server snapshot',()=>{
+  const merge=vm.runInNewContext(read('core.js')+'\nmergeRows',{toast(){},ru:x=>x})
+  const remote = [{id:'a',name:'Rice',qty:'1 kg',priority:2}]
+  const local = [{id:'a',name:'Rice',qty:'1 kg',priority:3},{id:'b',name:'Rice',qty:'2 kg'}]
+  const merged = merge([{...remote[0],priority:0}],local,remote)
+  assert.equal(merged.length,2)
+  assert.equal(merged[0].priority,3)
+  assert.equal(remote[0].priority,2)
 })

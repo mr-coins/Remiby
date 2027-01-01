@@ -13,7 +13,7 @@
     }
   ],
   "build": {
-    "command": "node build-worker.mjs"
+    "command": "npm test && node build-worker.mjs && node android-check.mjs"
   },
   "assets": {
     "directory": "./dist",

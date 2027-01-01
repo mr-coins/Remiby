@@ -239,13 +239,18 @@ function quantityParts(text) {
 function mergeRows(before, local, remote) {
   const B = new Map(before.map(r => [r.id, r])),
     L = new Map(local.map(r => [r.id, r])),
-    R = new Map(remote.map(r => [r.id, r]))
+    R = new Map(remote.map(r => [r.id, { ...r }]))
   for (const [id, r] of B) if (!L.has(id)) R.delete(id)
   for (const [id, r] of L) {
     const old = B.get(id),
       next = R.get(id)
     if (!old) {
-      if (!r.done && [...R.values()].some(x => !x.done && norm(x.name) === norm(r.name) && x.at === r.at)) {
+      const duplicate = !r.done && [...R.values()].some(x =>
+        x.id !== id && !x.done && norm(x.name) === norm(r.name) && x.at === r.at &&
+        ['qty','assignee','parent'].every(key => (x[key] || '') === (r[key] || '')) &&
+        JSON.stringify(x.repeat || null) === JSON.stringify(r.repeat || null)
+      )
+      if (duplicate) {
         toast(ru('Уже добавлено другим участником', 'Already added by another member'))
         continue
       }
